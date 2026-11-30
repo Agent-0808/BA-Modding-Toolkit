@@ -231,7 +231,8 @@
 			"original_file_crc32": "原始文件　 CRC32: {crc}",
 			"match_yes": "CRC值匹配: ✅是",
 			"match_no": "CRC值匹配: ❌否",
-			"correction_failed_file_not_generated": "CRC 修正失败。最终文件 \"{name}\" 未能生成。"
+			"correction_failed_file_not_generated": "CRC 修正失败。最终文件 \"{name}\" 未能生成。",
+			"target_crc_unavailable": "无法获取目标 CRC：\"{name}\"。"
 		},
 		"spine": {
 			"version_conflict_header": "以下 .skel 文件的 Spine 版本与目标版本 ({major_minor}.x) 不一致，已拒绝替换：",

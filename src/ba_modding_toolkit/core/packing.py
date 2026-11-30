@@ -237,7 +237,7 @@ def process_asset_packing(
             all_matched_keys.update(result.matched_keys)
 
             output_path = output_dir / bundle_path.name
-            save_ok, save_message = target_bundle.save(output_path, save_options)
+            save_ok, save_message = target_bundle.save(output_path, save_options, original_path=bundle_path)
 
             if not save_ok:
                 log(f"⚠️ {save_message}")

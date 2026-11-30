@@ -75,6 +75,7 @@ def parse_asset_core(filename: str) -> str:
     return (parsed[0] if parsed else filename.rsplit('.', 1)[0]).strip('-_')
 
 # -------- 预编译正则（避免 per-call 编译开销）--------
+_RE_CRC = re.compile(r'\d+')  # 十进制 CRC（历史样本中存在超过 uint32 位数的值，按命名约定放行）
 _RE_HASH = re.compile(r'[0-9a-fA-F]{32}')
 _RE_DATE = re.compile(r'(\d{4}-\d{2}-\d{2})')
 _RE_MX = re.compile(r'[-_](?:mxdependency|mxload|mxprolog)')
@@ -117,18 +118,25 @@ class ParsedFilename(NamedTuple):
         core:     核心名称 (如 ch0808_spr)，必须有值
         res_type: 资源类型 (如 textassets)，可能为 None
         date:     日期字符串 (YYYY-MM-DD)
-        crc:      CRC32 校验码
         prefix:   用于搜索同组文件的前缀
-        hash:     File name suffix: the decimal CRC in the old naming, the 32-hex hash in
-                  the Unity 6 naming (no CRC there)
+        suffix:   文件名最后一段：旧命名是十进制 CRC32，Unity 6 命名是 catalog hash
     """
     category: str | None
     core: str
     res_type: str | None
     date: str
-    crc: str
     prefix: str
-    hash: str = ""
+    suffix: str = ""
+
+    @property
+    def crc(self) -> str:
+        """旧命名的十进制 CRC32；新命名或无法解析时为空字符串。"""
+        return self.suffix if _RE_CRC.fullmatch(self.suffix) else ""
+
+    @property
+    def hash(self) -> str:
+        """Unity 6 命名的 32 位 catalog hash；旧命名为空字符串。"""
+        return self.suffix if _RE_HASH.fullmatch(self.suffix) else ""
 
 
 def parse_filename(filename: str) -> ParsedFilename:
@@ -141,16 +149,15 @@ def parse_filename(filename: str) -> ParsedFilename:
     Returns:
         ParsedFilename: 包含所有解析字段的命名元组
     """
-    # 1. 提取 CRC（从右向左切片）
-    crc = ""
+    # 1. 提取文件名尾部标识（从右向左切片）
+    # 旧命名是十进制 CRC，Unity 6 命名是 32 位 catalog hash
+    suffix = ""
     stem = filename.rsplit('.', 1)[0]
     crc_idx = stem.rfind('_')
     if crc_idx != -1:
-        candidate_crc = stem[crc_idx + 1:]
-        if candidate_crc.isdigit():
-            crc = candidate_crc
-    # Old names end in the decimal CRC, Unity 6 names in a 32-hex hash
-    hash_ = crc or (candidate_crc if crc_idx != -1 and _RE_HASH.fullmatch(candidate_crc) else "")
+        candidate = stem[crc_idx + 1:]
+        if _RE_CRC.fullmatch(candidate) or _RE_HASH.fullmatch(candidate):
+            suffix = candidate
 
     # 2. 定位 Date 中轴
     match_date = _RE_DATE.search(filename)
@@ -169,7 +176,7 @@ def parse_filename(filename: str) -> ParsedFilename:
         category = None
         if '-' in core:
             category, core = core.split('-', 1)
-        return ParsedFilename(category=category, core=core, res_type=None, date="", crc=crc, prefix="", hash=hash_)
+        return ParsedFilename(category=category, core=core, res_type=None, date="", prefix="", suffix=suffix)
 
     date = match_date.group(1)
     date_start = match_date.start()
@@ -225,9 +232,8 @@ def parse_filename(filename: str) -> ParsedFilename:
         core=core,
         res_type=res_type,
         date=date,
-        crc=crc,
         prefix=prefix,
-        hash=hash_,
+        suffix=suffix,
     )
 
 

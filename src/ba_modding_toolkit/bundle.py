@@ -193,19 +193,9 @@ class Bundle:
     def need_crc(self) -> bool:
         """
         判断是否需要执行 CRC 修正。
-        当前需要修正的为国际服+Windows平台
-        条件：资源类型不是列表中的类型（日服），且目标平台为 StandaloneWindows64
+        当前以目标平台为准：StandaloneWindows64 则认为需要修正。
+        新命名没有文件名 CRC 时，目标 CRC 由 save 从原始文件计算。
         """
-
-        # if self.res_type in JP_RES_TYPES:
-        #     return False
-        
-        # 牛魔的为什么新版国际服的也用textures而不是003了？？？
-
-        # Names with a hash but no CRC (Unity 6 naming, JP for now) carry no CRC to target,
-        # and the JP PC client loads modified bundles without correction
-        if self.parsed_name.hash and not self.parsed_name.crc:
-            return False
 
         platform_name, _ = self.platform_info
         return platform_name == "StandaloneWindows64"
@@ -420,15 +410,20 @@ class Bundle:
         return bundle.need_crc()
 
     @classmethod
-    def check_crc_match(cls, bundle_path: Path) -> bool:
+    def check_crc_match(cls, bundle_path: Path, original_path: Path | None = None) -> bool:
         """
-        检查 bundle 实际 CRC 是否已与文件名中的 CRC 一致（一致则无需修正重存）。
-        仅需文件名解析与整文件 CRC 计算，无需加载 bundle。
+        检查 bundle 实际 CRC 是否已与目标 CRC 一致（一致则无需修正重存）。
+        目标 CRC 优先取文件名；文件名没有 CRC（Unity 6 hash 命名）时取 original_path 的整文件 CRC。
+        仅需文件 CRC 计算，无需加载 bundle。
         """
         crc_str = parse_filename(bundle_path.name).crc
-        if not crc_str or not crc_str.isdigit():
+        if crc_str:
+            target_crc = int(crc_str)
+        elif original_path is not None:
+            target_crc = compute_crc32(original_path)
+        else:
             return False
-        return compute_crc32(bundle_path) == int(crc_str)
+        return compute_crc32(bundle_path) == target_crc
 
     @classmethod
     def list_asset_names(
@@ -489,10 +484,16 @@ class Bundle:
 
         return self.env.file.save(packer=packer)
     
-    def save(self, output_path: Path, save_options: SaveOptions) -> tuple[bool, str]:
+    def save(
+        self,
+        output_path: Path,
+        save_options: SaveOptions,
+        original_path: Path | None = None,
+    ) -> tuple[bool, str]:
         """
         生成压缩bundle数据，根据需要执行CRC修正，并最终保存到文件。
-        CRC修正使用输出文件名中提取的目标CRC值。
+        CRC 优先使用输出文件名中的目标值；文件名没有 CRC（Unity 6 hash 命名）时
+        使用 original_path 的整文件 CRC。
 
         Returns:
             tuple(bool, str): (是否成功, 状态消息) 的元组。
@@ -515,9 +516,11 @@ class Bundle:
             
             if save_options.perform_crc:
                 crc_str = parse_filename(output_path.name).crc
-                if not crc_str or not crc_str.isdigit():
-                    return False, t("message.crc.correction_failed_file_not_generated", name=output_path.name)
-                target_crc = int(crc_str)
+                target_crc: int | None = int(crc_str) if crc_str else None
+                if target_crc is None and original_path is not None:
+                    target_crc = compute_crc32(original_path)
+                if target_crc is None:
+                    return False, t("message.crc.target_crc_unavailable", name=output_path.name)
                 
                 if save_options.extra_bytes:
                     compressed_data += save_options.extra_bytes

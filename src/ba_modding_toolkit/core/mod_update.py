@@ -116,7 +116,7 @@ def process_mod_update(
 
             if result.is_success:
                 output_path = output_dir / tgt.name
-                save_ok, save_message = tgt_bundle.save(output_path, save_options)
+                save_ok, save_message = tgt_bundle.save(output_path, save_options, original_path=tgt)
                 if save_ok:
                     file_pairs.append(FilePair(output_path, tgt))
                     log(f"  ✅ {t('log.mod_update.target_processed', name=tgt.name, applied=result.applied_count)}")

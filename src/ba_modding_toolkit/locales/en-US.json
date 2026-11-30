@@ -231,7 +231,8 @@
 			"original_file_crc32": "Original File CRC32: {crc}",
 			"match_yes": "CRC Match: ✅ Yes",
 			"match_no": "CRC Match: ❌ No",
-			"correction_failed_file_not_generated": "CRC Correction failed. The final file \"{name}\" could not be generated."
+			"correction_failed_file_not_generated": "CRC Correction failed. The final file \"{name}\" could not be generated.",
+			"target_crc_unavailable": "Unable to determine the target CRC: \"{name}\"."
 		},
 		"spine": {
 			"version_conflict_header": "The following .skel files have a Spine version inconsistent with the target version ({major_minor}.x) and have been rejected:",

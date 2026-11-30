@@ -71,6 +71,9 @@ class CrcToolTab(TabFrame):
         """原始文件选中后的处理"""
         self.logger.log(t("log.crc.loaded_original", file=path))
         self.logger.status(t("status.loaded", type="original"))
+        # 以原始文件的实际 CRC 作为目标值；新命名没有文件名 CRC 时依赖这里
+        target_crc = compute_crc32(path)
+        self.target_crc_var.set(f"{target_crc:08X}")
 
     def _on_file_source_changed(self, event=None):
         """文件来源变化时更新搜索路径"""
@@ -85,6 +88,9 @@ class CrcToolTab(TabFrame):
         if parsed_crc:
             target_crc = int(parsed_crc)
             self.target_crc_var.set(f"{target_crc:08X}")
+        else:
+            # 新命名没有文件名 CRC，清空旧值，等待原始文件或手动输入
+            self.target_crc_var.set("")
         
         # 清除旧的 original_file，准备重新搜索
         self.original_zone.clear()
@@ -120,7 +126,10 @@ class CrcToolTab(TabFrame):
         """验证并解析目标 CRC 值"""
         crc_str = self.target_crc_var.get().strip().removeprefix("0x")
         if not crc_str:
-            messagebox.showerror(t("common.error"), t("message.crc.provide_at_least_one_file"))
+            messagebox.showerror(
+                t("common.error"),
+                t("message.crc.target_crc_unavailable", name=self.modified_zone.path.name),
+            )
             return None
         try:
             return int(crc_str, 16)
