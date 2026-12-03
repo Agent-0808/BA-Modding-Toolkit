@@ -160,10 +160,19 @@ class Bundle:
     包含了底层的 UnityPy Environment 以及所有业务相关操作（加载、保存、替换、提取等）。
     """
     
-    def __init__(self, path: Path, env: Env, log: LogFunc = no_log):
+    def __init__(
+        self,
+        path: Path,
+        env: Env,
+        log: LogFunc = no_log,
+        original_path: Path | None = None,
+    ):
         self.path = path
         self.env = env
         self.log = log
+        # 原版参照文件（输出将要替换的那个文件），默认即自身。
+        # 在输出文件名不含 CRC 时用于计算目标 CRC。
+        self.original_path = original_path or path
     
     @property
     def name(self) -> str:
@@ -342,11 +351,22 @@ class Bundle:
             return None
     
     @classmethod
-    def load(cls, bundle_path: Path, log: LogFunc = no_log) -> 'Bundle | None':
+    def load(
+        cls,
+        bundle_path: Path,
+        log: LogFunc = no_log,
+        original_path: Path | None = None,
+    ) -> 'Bundle | None':
         """
         尝试加载一个 Unity bundle 文件。
         使用快速检测尾部字节的方式优化加载流程。
-        
+
+        Args:
+            bundle_path: 要加载的 bundle 路径
+            log: 日志记录函数
+            original_path: 输出将要替换的原版文件路径，默认即 bundle_path。
+                加载的是 mod 文件而目标是游戏原文件时（如安装流程）需显式指定。
+
         Returns:
             Bundle 实例，如果加载失败则返回 None
         """
@@ -368,31 +388,9 @@ class Bundle:
             else:
                 data = bundle_path.read_bytes()[:-trailing]
                 env = UnityPy.load(data)
-            return cls(bundle_path, env, log)
+            return cls(bundle_path, env, log, original_path)
         except Exception:
             pass
-        
-        # 如果精确检测后加载失败，尝试 fallback 方式
-        try:
-            data = bundle_path.read_bytes()
-        except Exception as e:
-            log(f'  ❌ {t("log.file.read_in_memory_failed", name=bundle_path.name, error=e)}')
-            return None
-        
-        # TODO: 支持用户指定输入
-        bytes_to_remove = [4, 8, 12]
-        
-        for bytes_num in bytes_to_remove:
-            if len(data) > bytes_num:
-                try:
-                    trimmed_data = data[:-bytes_num]
-                    env = UnityPy.load(trimmed_data)
-                    return cls(bundle_path, env, log)
-                except Exception:
-                    pass
-        
-        log(f'❌ {t("log.file.load_failed", path=bundle_path)}')
-        return None
     
     @classmethod
     def check_need_crc(cls, bundle_path: Path, log: LogFunc = no_log) -> bool:
@@ -488,12 +486,11 @@ class Bundle:
         self,
         output_path: Path,
         save_options: SaveOptions,
-        original_path: Path | None = None,
     ) -> tuple[bool, str]:
         """
         生成压缩bundle数据，根据需要执行CRC修正，并最终保存到文件。
         CRC 优先使用输出文件名中的目标值；文件名没有 CRC（Unity 6 hash 命名）时
-        使用 original_path 的整文件 CRC。
+        使用 self.original_path 的整文件 CRC。
 
         Returns:
             tuple(bool, str): (是否成功, 状态消息) 的元组。
@@ -517,8 +514,8 @@ class Bundle:
             if save_options.perform_crc:
                 crc_str = parse_filename(output_path.name).crc
                 target_crc: int | None = int(crc_str) if crc_str else None
-                if target_crc is None and original_path is not None:
-                    target_crc = compute_crc32(original_path)
+                if target_crc is None:
+                    target_crc = compute_crc32(self.original_path)
                 if target_crc is None:
                     return False, t("message.crc.target_crc_unavailable", name=output_path.name)
                 

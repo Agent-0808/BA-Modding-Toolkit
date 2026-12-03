@@ -270,11 +270,14 @@ def _direct_replace(f: ModFilePlan, save_options: SaveOptions, create_backup: bo
     # 临时文件放系统临时目录（保持原文件名含扩展名），避免污染游戏目录且自动清理
     with tempfile.TemporaryDirectory() as td:
         tmp_path = Path(td) / f.existing_path.name
-        bundle = Bundle.load(f.mod_path, log)
+
+        # 加载的是 mod 文件，输出替换的是游戏原文件：CRC 基准必须取原文件而非 mod 自身
+        bundle = Bundle.load(f.mod_path, log, original_path=f.existing_path)
+        
         if bundle is None:
             log(f"❌ {t('message.load_failed')}: {f.mod_path.name}")
             return False
-        ok, msg = bundle.save(tmp_path, dc_replace(save_options, perform_crc=True), original_path=f.existing_path)
+        ok, msg = bundle.save(tmp_path, dc_replace(save_options, perform_crc=True))
         if not ok:
             log(f"❌ {t('log.file.save_failed', path=tmp_path, error=msg)}")
             return False
