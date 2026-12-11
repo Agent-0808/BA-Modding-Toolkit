@@ -79,7 +79,7 @@ class UpdateTap(BaseTap):
     target_spine_version: str = '4.2.33'  # Target Spine version (e.g., "4.2.33").
 
     # 匹配策略
-    strategy: MatchStrategy = 'path_id'  # Match strategy for cross-version migration.
+    strategy: MatchStrategy = 'cont_name_type'  # Match strategy for cross-version migration.
 
     def configure(self) -> None:
         super().configure()
@@ -304,7 +304,7 @@ class BatchUpdateTap(BaseTap):
     target_spine_version: str = '4.2.33'  # Target Spine version.
 
     # 匹配策略
-    strategy: MatchStrategy = 'path_id'  # Match strategy.
+    strategy: MatchStrategy = 'cont_name_type'  # Match strategy.
     max_workers: int = 1  # Number of parallel worker threads (1 = sequential).
 
     def configure(self) -> None:
