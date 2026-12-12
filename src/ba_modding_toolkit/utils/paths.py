@@ -3,6 +3,7 @@
 
 from pathlib import Path
 from typing import Literal
+import re
 import sys
 
 
@@ -66,3 +67,38 @@ PACKAGE_DIR: Path = (
     if "__compiled__" in globals()
     else Path(__file__).resolve().parents[1]
 )
+
+# 文件名中 Windows 不允许的字符（<>:"/\|?* 与控制字符）
+_ILLEGAL_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+# Windows 保留设备名（不分大小写，含带扩展名的形式，如 CON.txt）
+_RESERVED_FILENAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+
+MAX_FILENAME_LENGTH = 255
+
+
+def sanitize_filename(name: str, reserve: int = 0) -> str:
+    """把任意字符串清洗成 Windows 与 POSIX 都合法的文件名（不含目录部分）。
+
+    Args:
+        name: 待清洗的文件名（可含非法字符）
+        reserve: 为调用方后续追加的后缀（如 ".zip"）预留的字符数
+
+    Returns:
+        合法的文件名；清洗后为空时返回 "_"
+    """
+    cleaned = _ILLEGAL_FILENAME_CHARS.sub("_", name).strip()
+
+    # Windows 会忽略结尾的 . 与空格
+    cleaned = cleaned.rstrip(". ")
+
+    if cleaned.split(".", 1)[0].upper() in _RESERVED_FILENAMES:
+        cleaned = f"_{cleaned}"
+
+    # 截断可能再次留下结尾的 . 与空格
+    return cleaned[: MAX_FILENAME_LENGTH - max(reserve, 0)].rstrip(". ") or "_"
+

@@ -30,7 +30,7 @@ from .image import (
     mse_to_similarity,
     texture_mse,
 )
-from .paths import BARegion, EXE_DIR, PACKAGE_DIR, get_BA_path
+from .paths import BARegion, EXE_DIR, PACKAGE_DIR, get_BA_path, sanitize_filename
 from .about import get_environment_info, get_version_info
 
 __all__ = [
@@ -61,6 +61,7 @@ __all__ = [
     "EXE_DIR",
     "PACKAGE_DIR",
     "get_BA_path",
+    "sanitize_filename",
     "get_environment_info",
     "get_version_info",
 ]

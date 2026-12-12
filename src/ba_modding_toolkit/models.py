@@ -219,6 +219,7 @@ class FileType(StrEnum):
     """文件类型常量，用于 DropZone 的 file_types 参数"""
     BUNDLE = ".bundle"
     BUNDLE_BACKUP = ".bundle.backup"
+    ZIP = ".zip"
     ALL = "_all"
     EXECUTABLE = ".exe"
     CSV = ".csv"

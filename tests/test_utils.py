@@ -5,6 +5,7 @@ from PIL import Image
 from ba_modding_toolkit.utils import (
     bleed_image,
     parse_hex_bytes,
+    sanitize_filename,
 )
 
 class TestParseHexBytes:
@@ -30,6 +31,41 @@ class TestParseHexBytes:
     def test_parse_hex_bytes_odd_length(self):
         result = parse_hex_bytes("0xABC")
         assert result is None
+
+
+class TestSanitizeFilename:
+    def test_keeps_legal_name(self):
+        assert sanitize_filename("akari_spr(akari)_windows.zip") == "akari_spr(akari)_windows.zip"
+
+    def test_replaces_illegal_chars(self):
+        assert sanitize_filename('a<b>c:d"e/f\\g|h?i*j') == "a_b_c_d_e_f_g_h_i_j"
+
+    def test_replaces_control_chars(self):
+        assert sanitize_filename("a\x00b\nc") == "a_b_c"
+
+    def test_strips_trailing_dots_and_spaces(self):
+        assert sanitize_filename("name. . ") == "name"
+
+    def test_escapes_reserved_names(self):
+        assert sanitize_filename("CON") == "_CON"
+        assert sanitize_filename("con.txt") == "_con.txt"
+        assert sanitize_filename("LPT9") == "_LPT9"
+
+    def test_keeps_non_reserved_similar_names(self):
+        assert sanitize_filename("CONSOLE") == "CONSOLE"
+
+    def test_empty_name_gets_placeholder(self):
+        assert sanitize_filename("") == "_"
+        assert sanitize_filename("...") == "_"
+
+    def test_reserve_leaves_room_for_suffix(self):
+        assert len(sanitize_filename("a" * 300, reserve=4)) == 251
+
+    def test_truncation_leaves_no_trailing_dot(self):
+        result = sanitize_filename("a" * 254 + ". b")
+
+        assert len(result) <= 255
+        assert not result.endswith((".", " "))
 
 
 class TestImageUtils:
