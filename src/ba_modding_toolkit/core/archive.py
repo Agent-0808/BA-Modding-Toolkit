@@ -24,7 +24,7 @@ PLATFORM_NAMES = {
     "iPhonePlayer": "ios",
 }
 
-_ZIP_SUFFIX = ".zip"
+ZIP_SUFFIX = ".zip"
 _BUNDLE_SUFFIX = ".bundle"
 
 
@@ -202,9 +202,9 @@ def build_zip_name(template: str, ctx: ZipNameContext) -> str:
     # 清理缺段留下的空括号与连续下划线；空格是合法字符（角色名可能带空格）保留
     name = re.sub(r"\(\s*\)", "", raw)
     name = re.sub(r"_{2,}", "_", name).strip("_ ")
-    name = sanitize_filename(name, reserve=len(_ZIP_SUFFIX))
+    name = sanitize_filename(name, reserve=len(ZIP_SUFFIX))
     # 非法字符被替换成 _ 后可能产生新的连续下划线（不裁剪首尾，避免破坏保留名的 _ 前缀）
-    return re.sub(r"_{2,}", "_", name) + _ZIP_SUFFIX
+    return re.sub(r"_{2,}", "_", name) + ZIP_SUFFIX
 
 
 def pack_output_zip(
@@ -264,7 +264,7 @@ def expand_mod_inputs(paths: list[Path], dest_root: Path, log: LogFunc = no_log)
     Returns:
         list[Path]: 展开后的 bundle 路径列表
     """
-    zips = [p for p in paths if p.suffix.lower() == _ZIP_SUFFIX]
+    zips = [p for p in paths if p.suffix.lower() == ZIP_SUFFIX]
     if not zips:
         return list(paths)
 
@@ -273,7 +273,7 @@ def expand_mod_inputs(paths: list[Path], dest_root: Path, log: LogFunc = no_log)
 
     expanded: list[Path] = []
     for path in paths:
-        if path.suffix.lower() != _ZIP_SUFFIX:
+        if path.suffix.lower() != ZIP_SUFFIX:
             expanded.append(path)
             continue
 

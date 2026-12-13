@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 from ..utils import DEFAULT_BLEED_ALPHA_THRESHOLD, detect_BA_region, get_BA_path, EXE_DIR
 from ..i18n import t, i18n_manager
 from ..naming import CharacterInternalIDMap
+from ..core.archive import DEFAULT_ZIP_NAME_TEMPLATE
 
 
 @dataclass
@@ -70,6 +71,8 @@ class ConfigMixin:
     create_backup_var: Annotated[tk.BooleanVar, ConfigMeta("SaveOptions", True)]
     compression_method_var: Annotated[tk.StringVar, ConfigMeta("SaveOptions", "lzma")]
     skip_unchanged_var: Annotated[tk.BooleanVar, ConfigMeta("SaveOptions", True)]
+    zip_output_var: Annotated[tk.BooleanVar, ConfigMeta("SaveOptions", False)]
+    zip_name_template_var: Annotated[tk.StringVar, ConfigMeta("SaveOptions", DEFAULT_ZIP_NAME_TEMPLATE, depends_on="zip_output_var")]
     
     # ResourceTypes
     replace_texture2d_var: Annotated[tk.BooleanVar, ConfigMeta("ResourceTypes", True)]

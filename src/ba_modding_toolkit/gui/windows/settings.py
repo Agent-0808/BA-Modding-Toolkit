@@ -482,6 +482,22 @@ class SettingsDialog(tb.Toplevel):
             tooltip=t("option.skip_unchanged_info")
         )
 
+        SettingRow.create_switch(
+            section,
+            label=t("option.zip_output"),
+            variable=self.app.zip_output_var,
+            tooltip=t("option.zip_output_info")
+        )
+
+        SettingRow.create_entry_row(
+            section,
+            label=t("option.zip_name_template"),
+            expand=True,
+            text_var=self.app.zip_name_template_var,
+            tooltip=t("option.zip_name_template_info"),
+            app=self.app
+        )
+
     def _init_asset_options(self):
         """初始化资源替换选项"""
         section = self._create_section(t("ui.settings.group_assets"))

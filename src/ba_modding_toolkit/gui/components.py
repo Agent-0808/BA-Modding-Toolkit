@@ -17,6 +17,7 @@ from .utils import select_file, select_directory, open_directory, reveal_in_expl
 from ..i18n import t
 from ..naming import parse_filename
 from ..models import FileType
+from ..core.archive import ZIP_SUFFIX, inspect_zip
 
 # --- 路径选择组件共用的核心机制 ---
 def _auto_path_commands(
@@ -442,9 +443,12 @@ class DropZone(tb.Labelframe):
             return
         
         if self._allow_multiple:
+            zip_paths = [p for p in self._paths if p.suffix.lower() == ZIP_SUFFIX]
+            if zip_paths:
+                self._update_zip_display(zip_paths)
+                return
+
             parsed = parse_filename(self._paths[0].name)
-            res_types = [parse_filename(p.name).res_type or "base" for p in self._paths]
-            type_str = ", ".join(sorted(set(res_types)))
 
             # 查找角色名（如果映射表可用）
             field = self._app.character_name_field_var.get()
@@ -452,11 +456,35 @@ class DropZone(tb.Labelframe):
 
             # 格式化显示文本（解析到角色名时显示为 "name (core)"，否则仅显示 core）
             ui_text = f"{char_name} ({parsed.core})" if char_name else parsed.core
-            ui_text += f"\n({t('ui.drop_zone.contains', count=len(self._paths), types=type_str)})"
+            ui_text += f"\n{self._summary_line([p.name for p in self._paths])}"
 
             self.set_success(ui_text)
         else:
             self.set_success(self._paths[0].name)
+
+    def _summary_line(self, names: list[str]) -> str:
+        """第二行摘要：文件数量与 res_type 列表，散装 bundle 与压缩包共用"""
+        res_types = [parse_filename(Path(name).name).res_type or "base" for name in names]
+        type_str = ", ".join(sorted(set(res_types)))
+        return f"({t('ui.drop_zone.contains', count=len(names), types=type_str)})"
+
+    def _update_zip_display(self, zip_paths: list[Path]) -> None:
+        """压缩包输入的显示：单个压缩包展示内容摘要，多压缩包或混选展示汇总"""
+        if len(self._paths) > 1:
+            self.set_success(t("ui.drop_zone.mixed_files", files=len(self._paths), archives=len(zip_paths)))
+            return
+
+        summary = inspect_zip(zip_paths[0])
+        if not summary.bundles:
+            self.set_error(t("ui.drop_zone.zip_no_bundles", name=zip_paths[0].name))
+            return
+
+        field = self._app.character_name_field_var.get()
+        char_name = (self._app.char_map.lookup(summary.core, field) or "") if summary.core else ""
+        ui_text = f"{char_name} ({summary.core})" if char_name else (summary.core or zip_paths[0].stem)
+        ui_text += f"\n{self._summary_line(summary.bundles)}"
+
+        self.set_success(ui_text)
 
     def set_success(self, text: str | None = None) -> None:
         """设置成功状态（绿色）"""

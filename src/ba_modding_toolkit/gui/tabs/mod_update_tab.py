@@ -1,12 +1,15 @@
 # gui/tabs/mod_update_tab.py
 
+import tempfile
 import tkinter as tk
 import ttkbootstrap as tb
+from functools import partial
 from tkinter import messagebox
 from pathlib import Path
 
 from ...i18n import t
 from ...models import FileType, FilePair
+from ...core.archive import DEFAULT_ZIP_NAME_TEMPLATE, expand_mod_inputs, pack_output_zip
 from ... import core
 from ...searching import get_search_dirs, find_target_bundles, find_target_bundles_remote
 from ..components import DropZone, UIComponents, SettingRow
@@ -33,7 +36,7 @@ class ModUpdateTab(TabFrame):
             placeholder_text=t("ui.mod_update.placeholder_old"),
             app=self.app,
             on_files_selected=self.on_old_mod_selected,
-            file_types=[FileType.BUNDLE, FileType.BUNDLE_BACKUP, FileType.ALL],
+            file_types=[FileType.BUNDLE, FileType.BUNDLE_BACKUP, FileType.ZIP, FileType.ALL],
             logger=self.logger
         )
 
@@ -111,25 +114,37 @@ class ModUpdateTab(TabFrame):
         self.new_mod_zone.set_searching()
         self.logger.status(t("status.processing_detailed"))
 
-        if self.app.is_adb_mode():
-            self._find_target_bundles_adb_worker()
-        else:
-            self._find_target_bundles_local_worker()
+        # 压缩包输入在这里解包：搜索需要读取真实的 bundle，搜索结束即可清理
+        with tempfile.TemporaryDirectory(prefix="bamt_search_") as temp_dir:
+            source_bundles = expand_mod_inputs(self.source_paths, Path(temp_dir), self.logger.log)
+            if not source_bundles:
+                self.master.after(0, self._on_no_bundles)
+                return
 
-    def _find_target_bundles_local_worker(self):
+            if self.app.is_adb_mode():
+                self._find_target_bundles_adb_worker(source_bundles)
+            else:
+                self._find_target_bundles_local_worker(source_bundles)
+
+    def _on_no_bundles(self):
+        """输入中没有任何 bundle 文件"""
+        self.old_mod_zone.set_error(t("message.zip.no_bundles", name=self.source_paths[0].name))
+        self.logger.status(t("status.search_not_found"))
+
+    def _find_target_bundles_local_worker(self, source_bundles: list[Path]):
         """本地模式搜索目标文件"""
         base_game_dir = Path(self.app.get_current_resource_dir())
         search_paths = get_search_dirs(base_game_dir)
 
         found_paths, message = find_target_bundles(
-            self.source_paths,
+            source_bundles,
             search_paths,
             self.logger.log
         )
 
         self.master.after(0, lambda: self._handle_search_result(found_paths, message))
 
-    def _find_target_bundles_adb_worker(self):
+    def _find_target_bundles_adb_worker(self, source_bundles: list[Path]):
         """ADB 模式搜索目标文件"""
         adb_source = self.app.get_adb_file_source()
         if not adb_source.is_available():
@@ -137,7 +152,7 @@ class ModUpdateTab(TabFrame):
             return
 
         found_remote_paths, message = find_target_bundles_remote(
-            self.source_paths,
+            source_bundles,
             adb_source,
             self.logger.log
         )
@@ -204,54 +219,80 @@ class ModUpdateTab(TabFrame):
         save_options = self.app.build_save_options(perform_crc)
         spine_options = self.app.build_spine_options()
 
-        result = core.process_mod_update(
-            source_paths=self.source_paths,
-            target_paths=self.target_paths,
-            output_dir=output_dir,
-            asset_types_to_replace=asset_types_to_replace,
-            save_options=save_options,
-            spine_options=spine_options,
-            match_strategy=self.match_strategy_var.get(),
-            skip_unchanged=self.app.skip_unchanged_var.get(),
-            anim_check=self.app.build_anim_check_options(),
-            log=self.logger.log,
-        )
+        # 压缩包输入在这里解包，处理结束后自动清理
+        with tempfile.TemporaryDirectory(prefix="bamt_update_") as temp_dir:
+            source_bundles = expand_mod_inputs(self.source_paths, Path(temp_dir), self.logger.log)
+            if not source_bundles:
+                self.logger.log(f"❌ {t('message.zip.no_bundles', name=self.source_paths[0].name)}")
+                self.logger.status(t("status.done"))
+                return
 
-        self.current_file_pairs = result.file_pairs
+            result = core.process_mod_update(
+                source_paths=source_bundles,
+                target_paths=self.target_paths,
+                output_dir=output_dir,
+                asset_types_to_replace=asset_types_to_replace,
+                save_options=save_options,
+                spine_options=spine_options,
+                match_strategy=self.match_strategy_var.get(),
+                skip_unchanged=self.app.skip_unchanged_var.get(),
+                anim_check=self.app.build_anim_check_options(),
+                log=self.logger.log,
+            )
 
-        if not result.success:
-            messagebox.showerror(t("common.error"), result.message)
-            return
+            self.current_file_pairs = result.file_pairs
 
-        # 处理所有目标都被跳过的情况
-        if result.message == "all_targets_unchanged":
-            self.logger.log(t("log.mod_update.all_targets_unchanged"))
-            self.master.after(0, lambda: self.replace_button.config(state=tk.DISABLED))
-            messagebox.showinfo(t("common.success"), t("message.mod_update.all_targets_unchanged"))
-            self.logger.status(t("status.done"))
-            return
+            if not result.success:
+                messagebox.showerror(t("common.error"), result.message)
+                return
 
-        # 输出处理总结
-        self.logger.log(f'\n--- {t("log.summary.title")} ---')
-        self.logger.log(f"✅ {t('log.summary.output_files', count=len(result.file_pairs))}")
-        for pair in result.file_pairs:
-            self.logger.log(f"  - {pair.source.name}")
-        self.logger.log(f'\n🎉 {t("log.mod_update.all_processes_complete", count=len(result.file_pairs))}')
+            # 处理所有目标都被跳过的情况
+            if result.message == "all_targets_unchanged":
+                self.logger.log(t("log.mod_update.all_targets_unchanged"))
+                self.master.after(0, lambda: self.replace_button.config(state=tk.DISABLED))
+                messagebox.showinfo(t("common.success"), t("message.mod_update.all_targets_unchanged"))
+                self.logger.status(t("status.done"))
+                return
 
-        if result.file_pairs:
-            self.logger.log(t("log.replace_original", button=t("action.replace_original")))
-            self.master.after(0, lambda: self.replace_button.config(state=tk.NORMAL))
-            messagebox.showinfo(t("common.success"), result.message)
-        else:
-            self.logger.log(t("log.generated_file_not_found"))
-            self.master.after(0, lambda: self.replace_button.config(state=tk.DISABLED))
-            messagebox.showinfo(t("common.success"), t("message.process_success"))
+            # 输出处理总结
+            self.logger.log(f'\n--- {t("log.summary.title")} ---')
+            self.logger.log(f"✅ {t('log.summary.output_files', count=len(result.file_pairs))}")
+            for pair in result.file_pairs:
+                self.logger.log(f"  - {pair.source.name}")
+            self.logger.log(f'\n🎉 {t("log.mod_update.all_processes_complete", count=len(result.file_pairs))}')
 
-        # 动画缺失警告（日志输出 + 提示弹窗）
-        if result.anim_diffs:
-            self.master.after(0, lambda: warn_anim_diffs(result.anim_diffs, self.logger.log))
+            if result.file_pairs:
+                self.logger.log(t("log.replace_original", button=t("action.replace_original")))
+                self.master.after(0, lambda: self.replace_button.config(state=tk.NORMAL))
+                messagebox.showinfo(t("common.success"), result.message)
+                self._pack_output_zip(result.file_pairs, source_bundles, output_dir)
+            else:
+                self.logger.log(t("log.generated_file_not_found"))
+                self.master.after(0, lambda: self.replace_button.config(state=tk.DISABLED))
+                messagebox.showinfo(t("common.success"), t("message.process_success"))
+
+            # 动画缺失警告（日志输出 + 提示弹窗）
+            if result.anim_diffs:
+                self.master.after(0, lambda: warn_anim_diffs(result.anim_diffs, self.logger.log))
 
         self.logger.status(t("status.done"))
+
+    def _pack_output_zip(self, file_pairs: list[FilePair], source_bundles: list[Path], output_dir: Path):
+        """按设置把本次输出打包为一个 zip（未启用时直接跳过）"""
+        if not self.app.zip_output_var.get():
+            return
+
+        char_map = self.app.char_map
+        zip_path = pack_output_zip(
+            [pair.output for pair in file_pairs],
+            output_dir,
+            source_bundles,
+            template=self.app.zip_name_template_var.get() or DEFAULT_ZIP_NAME_TEMPLATE,
+            server=self.app.get_current_server_region(),
+            char_name_lookup=partial(char_map.lookup, field=self.app.character_name_field_var.get()),
+            log=self.logger.log,
+        )
+        self.logger.log(f"  > {t('log.zip.output', path=zip_path)}")
 
     def replace_original_thread(self):
         """替换原文件（支持 ADB 推送）"""

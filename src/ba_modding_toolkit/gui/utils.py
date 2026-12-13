@@ -29,6 +29,7 @@ FILE_TYPE_MAP: dict[FileType, tuple[str, str]] = {
     # 类型 -> (语言键, glob模式)
     FileType.BUNDLE: ("file_type.bundle", "*.bundle"),
     FileType.BUNDLE_BACKUP: ("file_type.bundle_backup", "*.bundle.backup"),
+    FileType.ZIP: ("file_type.zip", "*.zip"),
     FileType.ALL: ("file_type.all_files", "*.*"),
     FileType.EXECUTABLE: ("file_type.executable", "*.exe"),
 }
