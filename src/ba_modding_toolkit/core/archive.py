@@ -1,6 +1,7 @@
 # core/archive.py
 """压缩包输入/输出支持：检查、解包、打包与输出命名。"""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -10,10 +11,18 @@ import zipfile
 from ..i18n import t
 from ..models import LogFunc
 from ..naming import parse_filename
+from ..bundle import Bundle
 from ..utils import is_safe_relative_name, no_log, sanitize_filename
 
 # 输出 zip 的默认命名模板；缺段由 build_zip_name 清理
 DEFAULT_ZIP_NAME_TEMPLATE = "{char_name}({core})_{category}_{platform}_{server}"
+
+# Unity 目标平台名 → zip 命名用的平台段
+PLATFORM_NAMES = {
+    "StandaloneWindows64": "windows",
+    "Android": "android",
+    "iPhonePlayer": "ios",
+}
 
 _ZIP_SUFFIX = ".zip"
 _BUNDLE_SUFFIX = ".bundle"
@@ -190,12 +199,55 @@ def build_zip_name(template: str, ctx: ZipNameContext) -> str:
         # 无角色名时 "(core)" 只留 core，避免出现 "core(core)"
         raw = raw.replace(f"({ctx.core})", ctx.core)
 
-    # 清理缺段留下的空括号与连续分隔符，清洗非法字符后再折叠一次下划线
-    # （非法字符会被替换成 _，可能产生新的连续分隔符；只折叠不裁剪，避免破坏保留名前缀）
+    # 清理缺段留下的空括号与连续下划线；空格是合法字符（角色名可能带空格）保留
     name = re.sub(r"\(\s*\)", "", raw)
-    name = re.sub(r"[\s_]+", "_", name).strip("_ ")
+    name = re.sub(r"_{2,}", "_", name).strip("_ ")
     name = sanitize_filename(name, reserve=len(_ZIP_SUFFIX))
+    # 非法字符被替换成 _ 后可能产生新的连续下划线（不裁剪首尾，避免破坏保留名的 _ 前缀）
     return re.sub(r"_{2,}", "_", name) + _ZIP_SUFFIX
+
+
+def pack_output_zip(
+    files: list[Path],
+    output_dir: Path,
+    source_paths: list[Path],
+    *,
+    template: str = DEFAULT_ZIP_NAME_TEMPLATE,
+    server: str | None = None,
+    char_name_lookup: Callable[[str], str | None] | None = None,
+    log: LogFunc = no_log,
+) -> Path:
+    """把更新产出的文件打包为一个 zip，文件名按模板生成。
+
+    core / category 取首个可解析的源 bundle 名；platform 读取首个输出文件的平台信息。
+
+    Args:
+        files:            待打包的输出文件
+        output_dir:       zip 输出目录
+        source_paths:     源 bundle 路径（用于取 core / category）
+        template:         命名模板
+        server:           区服名，未知时留空
+        char_name_lookup: core → 角色名的查询函数，查不到时留空
+        log:              日志记录函数
+
+    Returns:
+        Path: 输出 zip 路径
+    """
+    core, category = "", None
+    for path in source_paths:
+        parsed = parse_filename(path.name)
+        if parsed.date:
+            core, category = parsed.core, parsed.category
+            break
+
+    platform = None
+    bundle = Bundle.load(files[0], log)
+    if bundle:
+        platform = PLATFORM_NAMES.get(bundle.platform_info[0])
+
+    char_name = char_name_lookup(core) if char_name_lookup and core else None
+    name = build_zip_name(template, ZipNameContext(core, category, char_name, platform, server))
+    return pack_zip(files, output_dir / name, log)
 
 
 def expand_mod_inputs(paths: list[Path], dest_root: Path, log: LogFunc = no_log) -> list[Path]:

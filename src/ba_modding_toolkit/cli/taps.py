@@ -81,9 +81,18 @@ class UpdateTap(BaseTap):
     # 匹配策略
     strategy: MatchStrategy = 'cont_name_type'  # Match strategy for cross-version migration.
 
+    # 压缩包参数
+    zip_output: bool = False  # Also pack the generated bundles into a single zip archive.
+    zip_name_template: str | None = None  # Naming template for the output zip (placeholders: char_name, core, category, platform, server).
+    bacii_path: Path | None = None  # Path to BA-Characters-Internal-ID.csv. Enables character name lookup for the zip name.
+    index_column: str = CharacterInternalIDMap.DEFAULT_INDEX_COLUMN  # CSV column used as the lookup key for character mapping.
+    name_field: str = CharacterInternalIDMap.DEFAULT_NAME_FIELD  # Character name field used in the zip name.
+
     def configure(self) -> None:
         super().configure()
         self.description = '''Update or port a Mod, migrating assets from old Mod(s) to new Bundle(s).
+
+Old Mod input accepts bundle files and zip archives (bundles inside a zip are extracted to a temporary directory).
 
 Examples:
   # Automatically search for new file and update single Mod
@@ -92,9 +101,18 @@ Examples:
   # Update multiple Mods at once
   bamt-cli update "mod1.bundle" "mod2.bundle" "mod3.bundle"
 
+  # Update from a zip archive
+  bamt-cli update "C:\\path\\to\\mod.zip"
+
   # Manually specify target file(s)
   bamt-cli update "old.bundle" --target "new.bundle"
   bamt-cli update "old1.bundle" "old2.bundle" --target "new1.bundle" "new2.bundle"
+
+  # Also pack the output into a zip archive
+  bamt-cli update "old_mod.bundle" --zip-output
+
+  # Include the character name in the zip file name
+  bamt-cli update "old_mod.bundle" --zip-output --bacii-path "C:\\path\\to\\BA-Characters-Internal-ID.csv" --name-field name_cn
 
   # Disable CRC fixing
   bamt-cli update "old_mod.bundle" --no-crc
@@ -227,7 +245,7 @@ class InstallTap(BaseTap):
     """Install命令的参数解析器 - 用于一键安装Mod到游戏目录。"""
 
     # 基本参数
-    mods: Positional[list[Path]]  # Path(s) to the mod bundle file(s) (.bundle / .backup).
+    mods: Positional[list[Path]]  # Path(s) to the mod bundle file(s) (.bundle / .backup) or zip archive(s).
 
     # 目标定位参数
     output_dir: Path = Path('./output/')  # Directory to save files generated during update-type installs.
@@ -263,10 +281,14 @@ class InstallTap(BaseTap):
 
 Same-name bundles are directly replaced; others are installed by updating the latest
 matching game bundles. Installable groups are confirmed one by one unless --yes is given.
+Mod input accepts bundle files and zip archives (bundles inside a zip are extracted to a temporary directory).
 
 Examples:
   # Interactive install with auto-detected game directory
   bamt-cli install "C:\\path\\to\\mod1.bundle" "C:\\path\\to\\mod2.bundle"
+
+  # Install from zip archives
+  bamt-cli install "C:\\path\\to\\mod1.zip" "C:\\path\\to\\mod2.zip" --yes
 
   # Install all installable groups without confirmation
   bamt-cli install "mod1.bundle" --yes

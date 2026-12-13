@@ -2,6 +2,8 @@
 import logging
 import shutil
 import sys
+import tempfile
+from functools import partial
 from pathlib import Path
 
 from .taps import UpdateTap, PackTap, CrcTap, ParseTap, EnvTap, ExtractTap, BatchUpdateTap, InstallTap, ReportTap, BatchPreviewTap, BackupTap, InspectTap, TraceTap
@@ -13,9 +15,10 @@ from ..core import (
     process_asset_extraction,
     process_batch_mod_update,
 )
+from ..core.archive import DEFAULT_ZIP_NAME_TEMPLATE, expand_mod_inputs, pack_output_zip
 from ..core.mod_install import InstallAction, ModGroup, execute_mod_install, plan_mod_install
 from ..models import AnimCheckOptions, SaveOptions, SkelConvertOptions
-from ..utils import compute_crc32, get_BA_path, get_environment_info, manipulate_file_crc, parse_hex_bytes
+from ..utils import BARegion, compute_crc32, detect_BA_region, get_BA_path, get_environment_info, manipulate_file_crc, parse_hex_bytes
 from ..searching import get_search_dirs
 from ..naming import parse_filename, get_category_prefix, CharacterInternalIDMap
 from ..bundle import analyze_trailing, find_textasset_companions
@@ -65,6 +68,26 @@ def setup_cli_logger() -> Logger:
     return CLILogger()
 
 
+def _resolve_server(region: BARegion) -> str | None:
+    """把区服参数解析为具体区服名（auto 时探测实际安装的区服），无法确定时返回 None"""
+    return region if region != "auto" else detect_BA_region()
+
+
+def _load_char_map(args: UpdateTap | InstallTap, logger: Logger) -> CharacterInternalIDMap | None:
+    """加载角色映射（可选，加载失败降级为无映射，不中止）"""
+    if not args.bacii_path:
+        return None
+    bacii_path = Path(args.bacii_path)
+    if not bacii_path.exists():
+        logger.log(f"⚠️ Warning: BACII file not found: {bacii_path}")
+        return None
+    char_map = CharacterInternalIDMap()
+    if not char_map.load(bacii_path, index_column=args.index_column):
+        logger.log(f"⚠️ Warning: Failed to load character mapping from: {bacii_path}")
+        return None
+    return char_map
+
+
 def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
     """处理 'update' 命令的逻辑。"""
     logger.log("--- Start Mod Update ---")
@@ -86,6 +109,17 @@ def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
     # 确保输出目录存在
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # zip 输入解包到临时目录，处理结束后自动清理
+    with tempfile.TemporaryDirectory(prefix="bamt_update_") as temp_dir:
+        source_paths = expand_mod_inputs(valid_old_paths, Path(temp_dir), logger.log)
+        if not source_paths:
+            logger.log("❌ Error: No bundle files found in the provided input.")
+            return
+        _update_bundles(args, logger, source_paths, output_dir)
+
+
+def _update_bundles(args: UpdateTap, logger: Logger, source_paths: list[Path], output_dir: Path) -> None:
+    """对已展开的源 bundle 定位目标文件并执行更新。"""
     # 确定资源目录：优先使用 --resource-dir，否则自动搜寻
     resource_dir = args.resource_dir or get_BA_path(args.region)
 
@@ -108,7 +142,7 @@ def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
             logger.log(f"❌ Error: Game resource directory '{resource_path}' does not exist or is not a directory.")
             return
 
-        found_paths, message = find_target_bundles(valid_old_paths, get_search_dirs(resource_path), logger.log)
+        found_paths, message = find_target_bundles(source_paths, get_search_dirs(resource_path), logger.log)
         if not found_paths:
             logger.log(f"❌ Auto-search failed: {message}")
             return
@@ -117,8 +151,8 @@ def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
         logger.log("❌ Error: Must provide '--target' or '--resource-dir' to determine the target resource files.")
         return
 
-    logger.log(f"Files to process: {len(valid_old_paths)}")
-    for p in valid_old_paths:
+    logger.log(f"Files to process: {len(source_paths)}")
+    for p in source_paths:
         logger.log(f"  - {p.name}")
 
     asset_types = set(args.asset_types)
@@ -138,7 +172,7 @@ def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
 
     # 调用核心处理函数
     result = process_mod_update(
-        source_paths=valid_old_paths,
+        source_paths=source_paths,
         target_paths=target_paths,
         output_dir=output_dir,
         asset_types_to_replace=asset_types,
@@ -161,6 +195,19 @@ def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
             logger.log(f"  - {pair.source}")
     else:
         logger.log("  - No file pairs processed.")
+
+    if args.zip_output and result.file_pairs:
+        char_map = _load_char_map(args, logger)
+        zip_path = pack_output_zip(
+            [pair.output for pair in result.file_pairs],
+            output_dir,
+            source_paths,
+            template=args.zip_name_template or DEFAULT_ZIP_NAME_TEMPLATE,
+            server=_resolve_server(args.region),
+            char_name_lookup=partial(char_map.lookup, field=args.name_field) if char_map else None,
+            log=logger.log,
+        )
+        logger.log(f"Zip archive: {zip_path}")
 
 def handle_batch_update(args: BatchUpdateTap, logger: Logger = NULL_LOGGER) -> None:
     """处理 'batch-update' 命令的逻辑。"""
@@ -275,20 +322,31 @@ def handle_install(args: InstallTap, logger: Logger = NULL_LOGGER) -> None:
     """处理 'install' 命令的逻辑（复用 core/mod_install 的 plan + execute）。"""
     logger.log("--- Start Mod Install ---")
 
-    # 验证输入文件（.bundle / .backup，与 GUI 一致）
+    # 验证输入文件（.bundle / .backup / .zip，与 GUI 一致）
     mod_paths = [Path(p) for p in args.mods]
-    valid_paths: list[Path] = []
+    valid_inputs: list[Path] = []
     for p in mod_paths:
         if not p.is_file():
             logger.log(f"❌ Error: Mod file '{p}' does not exist.")
-        elif p.suffix.lower() not in (".bundle", ".backup"):
-            logger.log(f"❌ Error: Unsupported file type '{p.name}' (expected .bundle or .backup).")
+        elif p.suffix.lower() not in (".bundle", ".backup", ".zip"):
+            logger.log(f"❌ Error: Unsupported file type '{p.name}' (expected .bundle, .backup or .zip).")
         else:
-            valid_paths.append(p)
-    if not valid_paths:
+            valid_inputs.append(p)
+    if not valid_inputs:
         logger.log("❌ Error: No valid mod files provided.")
         return
 
+    # zip 输入解包到临时目录，安装结束后自动清理（plan / execute 都在此作用域内）
+    with tempfile.TemporaryDirectory(prefix="bamt_install_") as temp_dir:
+        valid_paths = expand_mod_inputs(valid_inputs, Path(temp_dir), logger.log)
+        if not valid_paths:
+            logger.log("❌ Error: No bundle files found in the provided input.")
+            return
+        _install_bundles(args, logger, valid_paths)
+
+
+def _install_bundles(args: InstallTap, logger: Logger, mod_paths: list[Path]) -> None:
+    """对已展开的 mod bundle 执行 plan、逐组确认与 execute。"""
     # 定位游戏目录（install 必须有游戏目录）
     resource_dir = args.resource_dir or get_BA_path(args.region)
     if not resource_dir:
@@ -304,16 +362,7 @@ def handle_install(args: InstallTap, logger: Logger = NULL_LOGGER) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # 加载角色映射（可选，加载失败降级为无映射，不中止）
-    char_map: CharacterInternalIDMap | None = None
-    if args.bacii_path:
-        bacii_path = Path(args.bacii_path)
-        if bacii_path.exists():
-            char_map = CharacterInternalIDMap()
-            if not char_map.load(bacii_path, index_column=args.index_column):
-                logger.log(f"⚠️ Warning: Failed to load character mapping from: {bacii_path}")
-                char_map = None
-        else:
-            logger.log(f"⚠️ Warning: BACII file not found: {bacii_path}")
+    char_map = _load_char_map(args, logger)
 
     def group_display(group: ModGroup) -> str:
         """组名展示：[category] name (core)，无映射或查不到时回退 core（对齐 GUI）。"""
@@ -322,7 +371,7 @@ def handle_install(args: InstallTap, logger: Logger = NULL_LOGGER) -> None:
         return f"[{group.category}] {display}" if group.category else display
 
     # 分析（纯读不写盘）
-    groups = plan_mod_install(valid_paths, get_search_dirs(game_dir), logger.log)
+    groups = plan_mod_install(mod_paths, get_search_dirs(game_dir), logger.log)
 
     def installable(group: ModGroup) -> bool:
         """组是否可安装（NOT_FOUND/ERROR 不可安装，与 GUI 判定一致）。"""

@@ -1,9 +1,11 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
+import zipfile
 
 from ba_modding_toolkit.bundle import Bundle
 from ba_modding_toolkit.cli.taps import UpdateTap
 from ba_modding_toolkit.cli.handlers import handle_update, setup_cli_logger
+from ba_modding_toolkit.naming import parse_filename
 
 if TYPE_CHECKING:
     from conftest import UpdateCase
@@ -174,3 +176,73 @@ class TestUpdateCommand:
         for output_file in output_files:
             bundle = Bundle.load(output_file)
             assert not bundle.is_empty(), f"Failed to load output bundle: {output_file}"
+
+    def test_update_from_zip_with_zip_output(
+        self,
+        update_case: "UpdateCase",
+        tmp_path: Path,
+    ):
+        """zip 输入 + zip 输出：产物 zip 内应平铺包含全部输出 bundle"""
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+
+        mod_zip = tmp_path / "mod.zip"
+        with zipfile.ZipFile(mod_zip, "w") as zf:
+            for path in update_case.old_paths:
+                zf.write(path, arcname=path.name)
+
+        args = UpdateTap().parse_args(
+            [str(mod_zip), "--target"] + [str(p) for p in update_case.new_paths] + [
+                "--output-dir", str(output_dir),
+                "--no-crc",
+                "--compression", "none",
+                "--save-all",
+                "--zip-output",
+                "--zip-name-template", "{core}_{category}",
+            ]
+        )
+
+        logger = setup_cli_logger()
+        handle_update(args, logger)
+
+        assert len(list(output_dir.glob("*.bundle"))) == len(update_case.new_paths)
+
+        zips = list(output_dir.glob("*.zip"))
+        assert len(zips) == 1
+        assert parse_filename(update_case.old_paths[0].name).core in zips[0].name
+        with zipfile.ZipFile(zips[0]) as zf:
+            assert sorted(zf.namelist()) == sorted(p.name for p in update_case.new_paths)
+
+    def test_update_zip_output_with_bacii_name(
+        self,
+        update_case: "UpdateCase",
+        tmp_path: Path,
+    ):
+        """传入 --bacii-path 时，产物 zip 名应包含查到的角色名"""
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+
+        core = parse_filename(update_case.old_paths[0].name).core
+        name = "OwO"
+        bacii = tmp_path / "bacii.csv"
+        bacii.write_text(f"file_id,full_en\n{core},{name}\n", encoding="utf-8")
+
+        args = UpdateTap().parse_args(
+            [str(p) for p in update_case.old_paths]
+            + ["--target"] + [str(p) for p in update_case.new_paths] + [
+                "--output-dir", str(output_dir),
+                "--no-crc",
+                "--compression", "none",
+                "--save-all",
+                "--zip-output",
+                "--zip-name-template", "{char_name}({core})",
+                "--bacii-path", str(bacii),
+            ]
+        )
+
+        logger = setup_cli_logger()
+        handle_update(args, logger)
+
+        zips = list(output_dir.glob("*.zip"))
+        assert len(zips) == 1
+        assert zips[0].name == f"{name}({core}).zip"

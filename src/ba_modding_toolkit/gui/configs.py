@@ -10,7 +10,7 @@ import toml
 if TYPE_CHECKING:
     from .app import App
 
-from ..utils import DEFAULT_BLEED_ALPHA_THRESHOLD, get_BA_path, EXE_DIR
+from ..utils import DEFAULT_BLEED_ALPHA_THRESHOLD, detect_BA_region, get_BA_path, EXE_DIR
 from ..i18n import t, i18n_manager
 from ..naming import CharacterInternalIDMap
 
@@ -36,11 +36,7 @@ def _get_default_game_dir_japan() -> str:
 
 def _get_default_file_source() -> str:
     """获取默认文件源"""
-    if get_BA_path("global"):
-        return "windows_global"
-    if get_BA_path("japan"):
-        return "windows_japan"
-    return "windows_global"
+    return f"windows_{detect_BA_region() or 'global'}"
 
 
 def _get_default_android_global_dir() -> str:

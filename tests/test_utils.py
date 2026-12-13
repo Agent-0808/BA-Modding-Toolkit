@@ -35,7 +35,7 @@ class TestParseHexBytes:
 
 class TestSanitizeFilename:
     def test_keeps_legal_name(self):
-        assert sanitize_filename("akari_spr(akari)_windows.zip") == "akari_spr(akari)_windows.zip"
+        assert sanitize_filename("ch0808_spr(Agent-0808)_windows.zip") == "ch0808_spr(Agent-0808)_windows.zip"
 
     def test_replaces_illegal_chars(self):
         assert sanitize_filename('a<b>c:d"e/f\\g|h?i*j') == "a_b_c_d_e_f_g_h_i_j"

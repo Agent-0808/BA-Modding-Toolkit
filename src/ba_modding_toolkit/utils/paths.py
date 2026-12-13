@@ -47,11 +47,23 @@ def get_BA_path(region: BARegion = "auto") -> str | None:
     elif region == "japan":
         result = _get_path_from_registry(r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\e02a2fab-b426-5ce2-b9de-b9e7506c327e")
     else:  # auto
-        result = get_BA_path("global") or get_BA_path("japan")
-        return result  # auto 不缓存，保持对注册表变化的响应
+        detected = detect_BA_region()
+        return get_BA_path(detected) if detected else None  # auto 不缓存，保持对注册表变化的响应
 
     _ba_path_cache[region] = result
     return result
+
+
+def detect_BA_region() -> Literal["global", "japan"] | None:
+    """探测实际安装的区服：global 优先，japan 兜底
+
+    Returns:
+        具体区服名；两者都未安装时返回 None
+    """
+    for region in ("global", "japan"):
+        if get_BA_path(region):
+            return region
+    return None
 
 # 程序所在目录（打包后为 exe 目录，开发环境为项目根目录）
 # 注意：本文件位于 src/ba_modding_toolkit/utils/ 下，比原 utils.py 深一层
