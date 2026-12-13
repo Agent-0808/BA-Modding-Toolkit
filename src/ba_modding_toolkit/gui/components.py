@@ -1111,7 +1111,9 @@ class FileListbox:
     def __init__(self, parent, title:str, file_list:list[Path] = [], placeholder_text:str | None = None, height=10, logger: Logger | None = None,
     display_formatter: Callable[[Path], str] | None = None, 
     on_files_added: Callable[[list[Path]], None] | None = None,
-    allowed_suffixes: set[str] = {".bundle"}
+    allowed_suffixes: set[str] = {".bundle"},
+    path_transform: Callable[[list[Path]], list[Path]] | None = None,
+    on_cleared: Callable[[], None] | None = None
     ):
         """
         初始化文件列表框组件
@@ -1126,6 +1128,8 @@ class FileListbox:
             display_formatter: 可选的文件名显示格式化函数 (Path -> str)。如果不提供，默认显示文件名。
             on_files_added: 可选的文件添加回调函数，当文件被添加时调用
             allowed_suffixes: 允许的文件后缀集合，默认仅 .bundle
+            path_transform: 可选的入库前路径转换函数，入参与返回均为路径列表（如把压缩包展开成 bundle）
+            on_cleared: 可选的清空回调函数，列表被清空后调用
         """
         self.parent = parent
         self.file_list: list[Path] = file_list
@@ -1135,6 +1139,8 @@ class FileListbox:
         self.display_formatter = display_formatter
         self.on_files_added = on_files_added
         self.allowed_suffixes = allowed_suffixes
+        self.path_transform = path_transform
+        self.on_cleared = on_cleared
         self._annotations: dict[Path, tuple[str, str]] = {}  # path → (标注文本, 前景色)
 
         self._create_widgets(title)
@@ -1285,6 +1291,12 @@ class FileListbox:
         Args:
             paths: 文件路径列表
         """
+        # 入库前转换（如把压缩包展开成 bundle），转换后为空表示没有可添加的文件
+        if self.path_transform:
+            paths = self.path_transform(paths)
+            if not paths:
+                return
+
         # 移除占位符
         self._remove_placeholder()
         
@@ -1416,6 +1428,9 @@ class FileListbox:
 
         if self.logger:
             self.logger.log(t('log.file.list_cleared'))
+
+        if self.on_cleared:
+            self.on_cleared()
 
     def remove_files(self, paths: list[Path]) -> int:
         """移除指定文件（同时删除 listbox 项与 file_list 条目）
