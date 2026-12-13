@@ -1,18 +1,16 @@
 # gui/tabs/mod_install_tab.py
 
-import shutil
-import tempfile
 import tkinter as tk
 import ttkbootstrap as tb
 from tkinter import messagebox
 from pathlib import Path
 
 from ...i18n import t
-from ...core.archive import ZIP_SUFFIX, extract_bundles
+from ...core.archive import ZIP_SUFFIX
 from ...core.mod_install import InstallAction, InstallResult, ModGroup, execute_mod_install, plan_mod_install, ACTION_KEYS
 from ...searching import get_search_dirs
 from ..components import FileListbox, UIComponents, SettingRow
-from ..utils import warn_anim_diffs
+from ..utils import ZipInputCache, warn_anim_diffs
 from ..windows.mod_install_dialog import ModInstallDialog
 from .base_tab import TabFrame
 
@@ -33,12 +31,12 @@ class ModInstallTab(TabFrame):
         self.groups: list[ModGroup] = []  # 最近一次分析结果（决策粒度为组）
         self.match_strategy_var = tk.StringVar(value='cont_name_type')
         self._plan_running = False  # 防止并发重复分析
-        # 压缩包输入的临时解包目录：plan → 弹窗 → execute 跨回调，必须活到安装结束
-        self._zip_tempdir: Path | None = None
-        self._zip_entries: dict[Path, Path] = {}  # 解包出的 bundle → 来源压缩包
+        self._zip_cache: ZipInputCache | None = None  # 在 create_widgets 中创建（需要 logger）
         super().__init__(*args, **kwargs)
 
     def create_widgets(self):
+        self._zip_cache = ZipInputCache(self.logger.log)
+
         # 1. Mod 文件列表（拖入后自动分析）
         self.mod_file_listbox = FileListbox(
             self,
@@ -50,8 +48,8 @@ class ModInstallTab(TabFrame):
             display_formatter=self._format_mod_path,
             on_files_added=self._on_files_added,
             allowed_suffixes={".bundle", ".backup", ZIP_SUFFIX},
-            path_transform=self._expand_zip_inputs,
-            on_cleared=self._clear_zip_cache,
+            path_transform=self._zip_cache.expand,
+            on_cleared=self._zip_cache.cleanup,
         )
         self.mod_file_listbox.get_frame().pack(fill=tk.BOTH, expand=True, pady=(0, 10))
 
@@ -100,48 +98,15 @@ class ModInstallTab(TabFrame):
 
     # --- 分析（plan） ---
 
-    def _expand_zip_inputs(self, paths: list[Path]) -> list[Path]:
-        """把输入中的压缩包解包到 tab 级临时目录，散装文件原样保留"""
-        if not any(p.suffix.lower() == ZIP_SUFFIX for p in paths):
-            return paths
-
-        if self._zip_tempdir is None:
-            self._zip_tempdir = Path(tempfile.mkdtemp(prefix="bamt_install_"))
-
-        expanded: list[Path] = []
-        for path in paths:
-            if path.suffix.lower() != ZIP_SUFFIX:
-                expanded.append(path)
-                continue
-
-            # 每个压缩包独立子目录，避免多个压缩包内的同名 bundle 互相覆盖
-            bundles = extract_bundles(path, self._zip_tempdir / path.stem, self.logger.log)
-            if not bundles:
-                self.logger.log(t("message.zip.no_bundles", name=path.name))
-                continue
-            self.logger.log(t("log.zip.extracted", name=path.name, count=len(bundles)))
-            for bundle in bundles:
-                self._zip_entries[bundle] = path
-            expanded.extend(bundles)
-
-        return expanded
-
     def _format_mod_path(self, path: Path) -> str:
         """列表显示：来自压缩包的显示为 "压缩包名 / bundle 名"，散装显示 "上级目录 / 文件名" """
-        source_zip = self._zip_entries.get(path)
-        return f"{source_zip.name} / {path.name}" if source_zip else f"{path.parent.name} / {path.name}"
-
-    def _clear_zip_cache(self) -> None:
-        """删除压缩包解包出的临时文件"""
-        if self._zip_tempdir and self._zip_tempdir.is_dir():
-            shutil.rmtree(self._zip_tempdir, ignore_errors=True)
-        self._zip_tempdir = None
-        self._zip_entries.clear()
+        zip_name = self._zip_cache.source_name(path) if self._zip_cache else None
+        return f"{zip_name} / {path.name}" if zip_name else f"{path.parent.name} / {path.name}"
 
     def _on_destroy(self, event: tk.Event) -> None:
         """标签页销毁时清理临时文件（子组件销毁同样会触发，需过滤）"""
-        if event.widget is self:
-            self._clear_zip_cache()
+        if event.widget is self and self._zip_cache:
+            self._zip_cache.cleanup()
 
     def _on_files_added(self, added_paths: list[Path]):
         """文件添加后自动分析"""

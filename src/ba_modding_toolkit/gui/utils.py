@@ -3,16 +3,18 @@
 import sys
 import subprocess
 import os
+import shutil
+import tempfile
 import tkinter as tk
 from tkinter import messagebox, filedialog
 from pathlib import Path
-import shutil
 from typing import Callable, TYPE_CHECKING
 import ttkbootstrap as tb
 
 from ..utils import CREATE_NO_WINDOW, no_log
 from ..i18n import t
 from ..models import FilePair, FileType, AnimDiffMap, LogFunc
+from ..core.archive import ZIP_SUFFIX, extract_bundles
 
 from tkinterdnd2.TkinterDnD import DnDWrapper, _require
 from ttkbootstrap.window import Window as tbWindow
@@ -46,6 +48,65 @@ def build_filetypes(file_types: list[FileType | str]) -> list[tuple[str, str]]:
             # 未知类型，直接使用扩展名
             result.append((type, f"*{type}"))
     return result
+
+
+class ZipInputCache:
+    """压缩包输入的临时解包缓存（tab 级生命周期）
+
+    压缩包解包到惰性创建的临时目录，其余路径原样透传；记录解包路径 → 源压缩包
+    的映射，供列表显示来源与清理使用。解包目录与 tab 同生命周期，因为
+    分析 → 弹窗 → 执行可能跨多个回调，期间路径必须一直有效。
+    """
+
+    def __init__(self, log: LogFunc = no_log):
+        self._log = log
+        self._tempdir: Path | None = None
+        self._entries: dict[Path, Path] = {}  # 解包出的 bundle → 来源压缩包
+
+    def expand(self, paths: list[Path]) -> list[Path]:
+        """把压缩包解包成 bundle 路径，散装路径原样保留
+
+        Args:
+            paths: 输入路径列表（压缩包与散装文件可混合）
+
+        Returns:
+            list[Path]: 可入库的路径列表；压缩包内没有 bundle 时该包被跳过
+        """
+        if not any(p.suffix.lower() == ZIP_SUFFIX for p in paths):
+            return paths
+
+        if self._tempdir is None:
+            self._tempdir = Path(tempfile.mkdtemp(prefix="bamt_zip_"))
+
+        expanded: list[Path] = []
+        for path in paths:
+            if path.suffix.lower() != ZIP_SUFFIX:
+                expanded.append(path)
+                continue
+
+            # 每个压缩包独立子目录，避免多个压缩包内的同名 bundle 互相覆盖
+            bundles = extract_bundles(path, self._tempdir / path.stem, self._log)
+            if not bundles:
+                self._log(t("message.zip.no_bundles", name=path.name))
+                continue
+            self._log(t("log.zip.extracted", name=path.name, count=len(bundles)))
+            for bundle in bundles:
+                self._entries[bundle] = path
+            expanded.extend(bundles)
+
+        return expanded
+
+    def source_name(self, path: Path) -> str | None:
+        """解包路径对应的源压缩包名；非解包路径返回 None"""
+        source = self._entries.get(path)
+        return source.name if source else None
+
+    def cleanup(self) -> None:
+        """删除解包出的临时文件并清空映射"""
+        if self._tempdir and self._tempdir.is_dir():
+            shutil.rmtree(self._tempdir, ignore_errors=True)
+        self._tempdir = None
+        self._entries.clear()
 
 def is_multiple_drop(data: str) -> bool:
     """
