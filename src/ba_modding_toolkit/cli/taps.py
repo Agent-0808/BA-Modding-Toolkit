@@ -140,6 +140,14 @@ class PackTap(BaseTap):
     skel_converter_path: Path | None = None  # Full path to SpineSkeletonDataConverter.exe. Spine conversion is enabled when provided.
     target_spine_version: str = '4.2.33'  # Target Spine version.
 
+    # 压缩包参数
+    zip_output: bool = False  # Also pack the generated bundles into a single zip archive.
+    zip_name_template: str | None = None  # Naming template for the output zip (placeholders: char_name, core, category, platform, server).
+    region: BARegion = 'auto'  # Game region recorded in the zip name (auto = global first, then japan).
+    bacii_path: Path | None = None  # Path to BA-Characters-Internal-ID.csv. Enables character name lookup for the zip name.
+    index_column: str = CharacterInternalIDMap.DEFAULT_INDEX_COLUMN  # CSV column used as the lookup key for character mapping.
+    name_field: str = CharacterInternalIDMap.DEFAULT_NAME_FIELD  # Character name field used in the zip name.
+
     def configure(self) -> None:
         super().configure()
         self.description = '''Pack contents from an asset folder into target bundle files.
@@ -150,6 +158,9 @@ Examples:
 
   # Pack single folder into multiple bundles
   bamt-cli pack --bundle "b1.bundle" "b2.bundle" --folder "assets_folder"
+
+  # Also pack the output bundles into a zip archive
+  bamt-cli pack --bundle "target.bundle" --folder "assets_folder" --zip-output
 
   # Pack with Spine conversion
   bamt-cli pack --bundle "target.bundle" --folder "spine_assets" --skel-converter-path "C:\\path\\to\\SpineSkeletonDataConverter.exe" --target-spine-version "4.2.0808"

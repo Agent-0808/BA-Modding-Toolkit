@@ -3,13 +3,12 @@
 import tempfile
 import tkinter as tk
 import ttkbootstrap as tb
-from functools import partial
 from tkinter import messagebox
 from pathlib import Path
 
 from ...i18n import t
 from ...models import FileType, FilePair
-from ...core.archive import DEFAULT_ZIP_NAME_TEMPLATE, expand_mod_inputs, pack_output_zip
+from ...core.archive import expand_mod_inputs
 from ... import core
 from ...searching import get_search_dirs, find_target_bundles, find_target_bundles_remote
 from ..components import DropZone, UIComponents, SettingRow
@@ -265,7 +264,7 @@ class ModUpdateTab(TabFrame):
                 self.logger.log(t("log.replace_original", button=t("action.replace_original")))
                 self.master.after(0, lambda: self.replace_button.config(state=tk.NORMAL))
                 messagebox.showinfo(t("common.success"), result.message)
-                self._pack_output_zip(result.file_pairs, source_bundles, output_dir)
+                self.pack_output_zip_if_enabled(result.file_pairs, source_bundles, output_dir)
             else:
                 self.logger.log(t("log.generated_file_not_found"))
                 self.master.after(0, lambda: self.replace_button.config(state=tk.DISABLED))
@@ -276,23 +275,6 @@ class ModUpdateTab(TabFrame):
                 self.master.after(0, lambda: warn_anim_diffs(result.anim_diffs, self.logger.log))
 
         self.logger.status(t("status.done"))
-
-    def _pack_output_zip(self, file_pairs: list[FilePair], source_bundles: list[Path], output_dir: Path):
-        """按设置把本次输出打包为一个 zip（未启用时直接跳过）"""
-        if not self.app.zip_output_var.get():
-            return
-
-        char_map = self.app.char_map
-        zip_path = pack_output_zip(
-            [pair.output for pair in file_pairs],
-            output_dir,
-            source_bundles,
-            template=self.app.zip_name_template_var.get() or DEFAULT_ZIP_NAME_TEMPLATE,
-            server=self.app.get_current_server_region(),
-            char_name_lookup=partial(char_map.lookup, field=self.app.character_name_field_var.get()),
-            log=self.logger.log,
-        )
-        self.logger.log(f"  > {t('log.zip.output', path=zip_path)}")
 
     def replace_original_thread(self):
         """替换原文件（支持 ADB 推送）"""

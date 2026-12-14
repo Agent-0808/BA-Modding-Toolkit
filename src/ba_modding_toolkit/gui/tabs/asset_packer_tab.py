@@ -211,6 +211,7 @@ class AssetPackerTab(TabFrame):
             self.logger.log(f'✅ {t("log.packer.pack_success_path", path=output_dir)}')
             self.logger.log(t("log.replace_original", button=t('action.replace_original')))
             self.master.after(0, lambda: self.replace_button.config(state=tk.NORMAL))
+            self.pack_output_zip_if_enabled(file_pairs, self.bundle_paths, output_dir)
             messagebox.showinfo(t("common.success"), message)
         else:
             messagebox.showerror(t("common.fail"), message)

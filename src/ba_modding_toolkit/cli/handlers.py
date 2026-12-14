@@ -584,6 +584,19 @@ def handle_asset_packing(args: PackTap, logger: Logger = NULL_LOGGER) -> None:
     else:
         logger.log("  - No file pairs processed.")
 
+    if args.zip_output and file_pairs:
+        char_map = _load_char_map(args, logger)
+        zip_path = pack_output_zip(
+            [pair.output for pair in file_pairs],
+            output_dir,
+            valid_bundle_paths,
+            template=args.zip_name_template or DEFAULT_ZIP_NAME_TEMPLATE,
+            server=_resolve_server(args.region),
+            char_name_lookup=partial(char_map.lookup, field=args.name_field) if char_map else None,
+            log=logger.log,
+        )
+        logger.log(f"Zip archive: {zip_path}")
+
     logger.log("="*50)
 
 
