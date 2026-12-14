@@ -308,7 +308,7 @@ class BatchUpdateTap(BaseTap):
     """Batch-update命令的参数解析器 - 用于批量更新Mod文件。"""
 
     # 基本参数
-    input_dir: Positional[Path]  # Directory containing old Mod bundle files to update.
+    input_dir: Positional[Path]  # Directory containing old Mod bundle files (.bundle / .zip) to update.
     output_dir: Path = Path('./output/')  # Directory to save the generated Mod files.
 
     # 搜索目录参数
@@ -333,12 +333,16 @@ class BatchUpdateTap(BaseTap):
         super().configure()
         self.description = '''Batch update multiple Mod files, migrating assets from old Mods to new game bundles.
 
-This command scans the input directory for .bundle files, automatically finds corresponding
-new game bundles in the resource directory, and updates them all in batch.
+This command scans the input directory for .bundle files and zip archives (bundles inside a zip are
+extracted to a temporary directory), automatically finds corresponding new game bundles in the
+resource directory, and updates them all in batch.
 
 Examples:
   # Batch update all bundles in a directory
   bamt-cli batch-update "C:\\path\\to\\old_mods\\"
+
+  # Batch update bundles packed in zip archives
+  bamt-cli batch-update "C:\\path\\to\\mod_zips\\"
 
   # Specify resource directory for auto-search
   bamt-cli batch-update "C:\\path\\to\\old_mods\\" --resource-dir "C:\\game\\resources"

@@ -7,10 +7,11 @@ from pathlib import Path
 
 from ...i18n import t
 from ...models import FilePair
+from ...core.archive import ZIP_SUFFIX
 from ... import core
 from ...searching import get_search_dirs, find_target_bundles, find_target_bundles_remote
 from ..components import FileListbox, UIComponents, SettingRow
-from ..utils import confirm_and_replace, warn_anim_diffs
+from ..utils import ZipInputCache, confirm_and_replace, warn_anim_diffs
 from .base_tab import TabFrame
 
 class BatchUpdateTab(TabFrame):
@@ -20,13 +21,15 @@ class BatchUpdateTab(TabFrame):
         self.current_file_pairs: list[FilePair] = []
         self.match_strategy_var = tk.StringVar(value='cont_name_type')
         self._adb_remote_paths: list[str] = []  # ADB 模式下目标的远程路径
+        self._zip_cache: ZipInputCache | None = None  # 在 create_widgets 中创建（需要 logger）
         super().__init__(*args, **kwargs)
 
     def create_widgets(self):
         self.mod_file_list: list[Path] = []
+        self._zip_cache = ZipInputCache(self.logger.log)
 
         # 创建文件列表框
-        # 自定义显示格式：文件夹名 / 文件名
+        # 自定义显示格式：文件夹名 / 文件名（压缩包输入显示 压缩包名 / 文件名）
         self.batch_file_listbox = FileListbox(
             self,
             t("ui.label.mod_file"),
@@ -34,9 +37,15 @@ class BatchUpdateTab(TabFrame):
             t("ui.mod_update.placeholder_batch"),
             height=5,
             logger=self.logger,
-            display_formatter=lambda p: f"{p.parent.name} / {p.name}"
+            display_formatter=self._format_mod_path,
+            allowed_suffixes={".bundle", ".backup", ZIP_SUFFIX},
+            path_transform=self._zip_cache.expand,
+            on_cleared=self._zip_cache.cleanup,
         )
         self.batch_file_listbox.get_frame().pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+
+        # 关闭标签页时清理解包出的临时文件（子组件的 Destroy 会冒泡到这里，需过滤）
+        self.bind("<Destroy>", self._on_destroy, add=True)
 
         # 匹配策略选择（线程数在全局设置中配置）
         option_frame = tb.Labelframe(self, text=t("ui.label.options"), padding=10)
@@ -85,6 +94,16 @@ class BatchUpdateTab(TabFrame):
             style="large"
         )
         self.batch_replace_button.grid(row=0, column=1, sticky="ew", padx=(5, 0))
+
+    def _format_mod_path(self, path: Path) -> str:
+        """列表显示：压缩包输入的显示 "压缩包名 / bundle 名"，散装显示 "上级目录 / 文件名" """
+        zip_name = self._zip_cache.source_name(path) if self._zip_cache else None
+        return f"{zip_name} / {path.name}" if zip_name else f"{path.parent.name} / {path.name}"
+
+    def _on_destroy(self, event: tk.Event) -> None:
+        """标签页销毁时清理临时文件（子组件销毁同样会触发，需过滤）"""
+        if event.widget is self and self._zip_cache:
+            self._zip_cache.cleanup()
 
     def batch_replace_original_thread(self):
         """批量覆盖原文件的线程入口"""

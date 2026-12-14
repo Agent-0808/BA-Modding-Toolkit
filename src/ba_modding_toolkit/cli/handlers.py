@@ -88,6 +88,26 @@ def _load_char_map(args: UpdateTap | InstallTap, logger: Logger) -> CharacterInt
     return char_map
 
 
+def _collect_valid_inputs(paths: list[Path], suffixes: set[str] | None, logger: Logger) -> list[Path]:
+    """过滤出存在且后缀合法的输入文件
+
+    Args:
+        paths: 输入路径列表
+        suffixes: 允许的后缀集合；为 None 时不检查后缀
+        logger: 日志记录函数
+    """
+    valid: list[Path] = []
+    for path in paths:
+        if not path.is_file():
+            logger.log(f"❌ Error: Input file '{path}' does not exist.")
+        elif suffixes is not None and path.suffix.lower() not in suffixes:
+            expected = ", ".join(sorted(suffixes))
+            logger.log(f"❌ Error: Unsupported file type '{path.name}' (expected {expected}).")
+        else:
+            valid.append(path)
+    return valid
+
+
 def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
     """处理 'update' 命令的逻辑。"""
     logger.log("--- Start Mod Update ---")
@@ -96,12 +116,7 @@ def handle_update(args: UpdateTap, logger: Logger = NULL_LOGGER) -> None:
     output_dir = Path(args.output_dir)
 
     # 验证输入文件
-    valid_old_paths = []
-    for p in old_mod_paths:
-        if p.is_file():
-            valid_old_paths.append(p)
-        else:
-            logger.log(f"❌ Error: Old Mod file '{p}' does not exist.")
+    valid_old_paths = _collect_valid_inputs(old_mod_paths, None, logger)
     if not valid_old_paths:
         logger.log("❌ Error: No valid old Mod files provided.")
         return
@@ -239,15 +254,34 @@ def handle_batch_update(args: BatchUpdateTap, logger: Logger = NULL_LOGGER) -> N
     search_paths = get_search_dirs(resource_path)
     logger.log(f"Searching for new bundles in '{resource_path}'...")
 
-    # 收集输入目录中的所有.bundle文件
-    mod_file_list = list(input_dir.glob("*.bundle"))
-    if not mod_file_list:
-        logger.log(f"❌ Error: No .bundle files found in input directory '{input_dir}'.")
+    # 收集输入目录中的 bundle 与压缩包
+    input_files = sorted(input_dir.glob("*.bundle")) + sorted(input_dir.glob("*.zip"))
+    if not input_files:
+        logger.log(f"❌ Error: No .bundle or .zip files found in input directory '{input_dir}'.")
         return
 
-    logger.log(f"Found {len(mod_file_list)} bundle file(s) to process:")
-    for f in mod_file_list:
-        logger.log(f"  - {f.name}")
+    # 压缩包输入解包到临时目录，处理结束后自动清理
+    with tempfile.TemporaryDirectory(prefix="bamt_batch_") as temp_dir:
+        mod_file_list = expand_mod_inputs(input_files, Path(temp_dir), logger.log)
+        if not mod_file_list:
+            logger.log(f"❌ Error: No bundle files found in input directory '{input_dir}'.")
+            return
+
+        logger.log(f"Found {len(mod_file_list)} bundle file(s) to process:")
+        for f in mod_file_list:
+            logger.log(f"  - {f.name}")
+
+        _batch_update(args, logger, mod_file_list, search_paths, output_dir)
+
+
+def _batch_update(
+    args: BatchUpdateTap,
+    logger: Logger,
+    mod_file_list: list[Path],
+    search_paths: list[Path],
+    output_dir: Path,
+) -> None:
+    """对已展开的 bundle 列表执行批量更新。"""
 
     # 处理资源类型
     asset_types = set(args.asset_types)
@@ -323,15 +357,9 @@ def handle_install(args: InstallTap, logger: Logger = NULL_LOGGER) -> None:
     logger.log("--- Start Mod Install ---")
 
     # 验证输入文件（.bundle / .backup / .zip，与 GUI 一致）
-    mod_paths = [Path(p) for p in args.mods]
-    valid_inputs: list[Path] = []
-    for p in mod_paths:
-        if not p.is_file():
-            logger.log(f"❌ Error: Mod file '{p}' does not exist.")
-        elif p.suffix.lower() not in (".bundle", ".backup", ".zip"):
-            logger.log(f"❌ Error: Unsupported file type '{p.name}' (expected .bundle, .backup or .zip).")
-        else:
-            valid_inputs.append(p)
+    valid_inputs = _collect_valid_inputs(
+        [Path(p) for p in args.mods], {".bundle", ".backup", ".zip"}, logger
+    )
     if not valid_inputs:
         logger.log("❌ Error: No valid mod files provided.")
         return
