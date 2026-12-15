@@ -5,13 +5,15 @@ import tkinter as tk
 from tkinter import messagebox
 import urllib.request
 from dataclasses import dataclass, fields
+from functools import partial
 import ttkbootstrap as tb
 from pathlib import Path
 from PIL import ImageTk
 
 from ..i18n import i18n_manager, t, get_system_language, get_locale_dir
 from ..utils import get_environment_info, get_version_info, parse_hex_bytes, EXE_DIR, PACKAGE_DIR
-from ..models import SaveOptions, SkelConvertOptions, AnimCheckOptions
+from ..models import SaveOptions, SkelConvertOptions, AnimCheckOptions, FilePair
+from ..core.archive import DEFAULT_ZIP_NAME_TEMPLATE, pack_output_zip
 from ..spine import SpineBackend, RenderBackendName, get_spine_backend
 from ..bundle import Bundle
 from ..adb import ADBManager, ADBFileIndex, ADBCache, ADBFileSource, LocalFileSource, FileSourceAdapter
@@ -253,6 +255,34 @@ class App(tb.Frame, ConfigMixin):
                 converter_path=Path(self.spine_converter_path_var.get()),
                 target_version=self.spine_downgrade_version_var.get().strip()
             )
+
+    def pack_output_zip_if_enabled(
+        self,
+        file_pairs: list[FilePair],
+        source_paths: list[Path],
+        output_dir: Path,
+    ) -> Path | None:
+        """按设置把本次产物打包为一个 zip（未启用或无产物时返回 None）
+
+        Args:
+            file_pairs: 本次产物（取 pair.output 打包）
+            source_paths: 源 bundle，用于从文件名取 core / category
+            output_dir: zip 输出目录
+        """
+        if not self.zip_output_var.get() or not file_pairs:
+            return None
+
+        zip_path = pack_output_zip(
+            [pair.output for pair in file_pairs],
+            output_dir,
+            source_paths,
+            template=self.zip_name_template_var.get() or DEFAULT_ZIP_NAME_TEMPLATE,
+            server=self.get_current_server_region(),
+            char_name_lookup=partial(self.char_map.lookup, field=self.character_name_field_var.get()),
+            log=self.logger.log,
+        )
+        self.logger.log(f"  > {t('log.zip.output', path=zip_path)}")
+        return zip_path
 
     def get_render_backend_name(self) -> RenderBackendName:
         """获取当前选择的渲染后端名称"""

@@ -264,7 +264,7 @@ class ModUpdateTab(TabFrame):
                 self.logger.log(t("log.replace_original", button=t("action.replace_original")))
                 self.master.after(0, lambda: self.replace_button.config(state=tk.NORMAL))
                 messagebox.showinfo(t("common.success"), result.message)
-                self.pack_output_zip_if_enabled(result.file_pairs, source_bundles, output_dir)
+                self.app.pack_output_zip_if_enabled(result.file_pairs, source_bundles, output_dir)
             else:
                 self.logger.log(t("log.generated_file_not_found"))
                 self.master.after(0, lambda: self.replace_button.config(state=tk.DISABLED))
