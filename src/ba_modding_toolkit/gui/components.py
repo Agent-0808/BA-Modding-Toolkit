@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 from .utils import select_file, select_directory, open_directory, reveal_in_explorer, build_filetypes
 from ..i18n import t
-from ..naming import parse_filename
+from ..naming import format_char_label, parse_filename
 from ..models import FileType
 from ..core.archive import ZIP_SUFFIX, inspect_zip
 
@@ -455,7 +455,7 @@ class DropZone(tb.Labelframe):
             char_name = self._app.char_map.lookup(parsed.core, field) or ""
 
             # 格式化显示文本（解析到角色名时显示为 "name (core)"，否则仅显示 core）
-            ui_text = f"{char_name} ({parsed.core})" if char_name else parsed.core
+            ui_text = format_char_label(parsed.core, char_name)
             ui_text += f"\n{self._summary_line([p.name for p in self._paths])}"
 
             self.set_success(ui_text)
@@ -484,7 +484,7 @@ class DropZone(tb.Labelframe):
 
         field = self._app.character_name_field_var.get()
         char_name = (self._app.char_map.lookup(summary.core, field) or "") if summary.core else ""
-        ui_text = f"{char_name} ({summary.core})" if char_name else (summary.core or zip_paths[0].stem)
+        ui_text = format_char_label(summary.core, char_name) if summary.core else zip_paths[0].stem
         ui_text += f"\n{self._summary_line(summary.bundles)}"
 
         self.set_success(ui_text)

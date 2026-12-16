@@ -237,6 +237,20 @@ def parse_filename(filename: str) -> ParsedFilename:
     )
 
 
+def format_char_label(core: str, char_name: str | None, template: str = "{char_name} ({core})") -> str:
+    """角色展示名：有角色名时按模板渲染，否则返回 core
+
+    Args:
+        core:     解析后的 core 值
+        char_name: 角色名，查不到时为 None
+        template: 有角色名时的格式模板，可用 {char_name} 与 {core} 占位符
+
+    Returns:
+        用于展示或命名的标签文本
+    """
+    return template.format(char_name=char_name, core=core) if char_name else core
+
+
 # -------- 角色ID映射 --------
 
 # core 值中需要剥离的已知后缀

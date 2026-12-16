@@ -79,7 +79,7 @@
 		"zip_output": "输出为压缩包",
 		"zip_output_info": "把生成的文件打包为一个 zip 文件后输出",
 		"zip_name_template": "压缩包命名模板",
-		"zip_name_template_info": "可用占位符：{char_name} 角色名、{core} 核心名、{category} 分类、{platform} 平台、{server} 区服。\n缺失的占位符会被省略，非法字符自动替换",
+		"zip_name_template_info": "可用占位符：{display_name} 角色展示名（角色名(core)，无角色名时为 core）、{char_name} 角色名、{core} 核心名、{category} 分类、{platform} 平台、{server} 区服。\n缺失的占位符会被省略，非法字符自动替换",
 		"replace_texture": "Texture2D",
 		"replace_texture_info": "图像资源文件，包括立绘、模型纹理等",
 		"replace_textasset": "TextAsset",

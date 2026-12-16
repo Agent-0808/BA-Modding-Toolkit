@@ -171,6 +171,13 @@ class TestBuildZipName:
     def test_core_only(self):
         assert build_zip_name(DEFAULT_ZIP_NAME_TEMPLATE, ZipNameContext(core="0808_spr")) == "0808_spr.zip"
 
+    def test_display_name_placeholder(self):
+        with_name = ZipNameContext(core="0808_spr", char_name="Agent-0808", platform="windows")
+        without_name = ZipNameContext(core="0808_spr", platform="windows")
+
+        assert build_zip_name("{display_name}_{platform}", with_name) == "Agent-0808(0808_spr)_windows.zip"
+        assert build_zip_name("{display_name}_{platform}", without_name) == "0808_spr_windows.zip"
+
     def test_illegal_chars_cleaned(self):
         ctx = ZipNameContext(core="0808_spr", char_name='A/B:C*?"<>|')
 

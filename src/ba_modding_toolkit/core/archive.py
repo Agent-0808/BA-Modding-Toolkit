@@ -10,12 +10,12 @@ import zipfile
 
 from ..i18n import t
 from ..models import LogFunc
-from ..naming import parse_filename
+from ..naming import format_char_label, parse_filename
 from ..bundle import Bundle
 from ..utils import is_safe_relative_name, no_log, sanitize_filename
 
 # 输出 zip 的默认命名模板；缺段由 build_zip_name 清理
-DEFAULT_ZIP_NAME_TEMPLATE = "{char_name}({core})_{category}_{platform}_{server}"
+DEFAULT_ZIP_NAME_TEMPLATE = "{display_name}_{category}_{platform}_{server}"
 
 # Unity 目标平台名 → zip 命名用的平台段
 PLATFORM_NAMES = {
@@ -171,6 +171,11 @@ class ZipNameContext:
     platform: str | None = None
     server: str | None = None
 
+    @property
+    def display_name(self) -> str:
+        """有角色名时呈现为「角色名(core)」，否则退回 core（文件名不加空格）"""
+        return format_char_label(self.core, self.char_name, template="{char_name}({core})")
+
 
 class _EmptyOnMissing(dict):
     """format_map 用：模板里未提供的占位符渲染为空串"""
@@ -194,6 +199,7 @@ def build_zip_name(template: str, ctx: ZipNameContext) -> str:
     """
     values = _EmptyOnMissing(
         core=ctx.core,
+        display_name=ctx.display_name,
         category=ctx.category or "",
         char_name=ctx.char_name or "",
         platform=ctx.platform or "",
@@ -205,10 +211,6 @@ def build_zip_name(template: str, ctx: ZipNameContext) -> str:
     except (ValueError, IndexError):
         # 模板语法不合法（如未闭合的 {}），退回默认模板
         raw = DEFAULT_ZIP_NAME_TEMPLATE.format_map(values)
-
-    if not ctx.char_name:
-        # 无角色名时 "(core)" 只留 core，避免出现 "core(core)"
-        raw = raw.replace(f"({ctx.core})", ctx.core)
 
     # 清理缺段留下的空括号与连续下划线；空格是合法字符（角色名可能带空格）保留
     name = re.sub(r"\(\s*\)", "", raw)

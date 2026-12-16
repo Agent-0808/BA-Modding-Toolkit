@@ -1,11 +1,24 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ba_modding_toolkit.naming import get_category_prefix, parse_filename, parse_asset_core, parse_typed_dump_name
+from ba_modding_toolkit.naming import (
+    format_char_label, get_category_prefix, parse_filename, parse_asset_core, parse_typed_dump_name
+)
 from ba_modding_toolkit.searching import search_prefix, search_core
 
 if TYPE_CHECKING:
     from conftest import SampleCase, UpdateCase
+
+class TestFormatCharLabel:
+    def test_with_name(self):
+        assert format_char_label("0808_spr", "Agent-0808") == "Agent-0808 (0808_spr)"
+
+    def test_without_name(self):
+        assert format_char_label("0808_spr", None) == "0808_spr"
+
+    def test_custom_template(self):
+        assert format_char_label("0808_spr", "Agent-0808", template="{char_name}({core})") == "Agent-0808(0808_spr)"
+
 
 class TestParseFilename:
     def test_parse_filename_jp(self):
