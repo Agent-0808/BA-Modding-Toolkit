@@ -206,12 +206,16 @@ class AssetPackerTab(TabFrame):
         )
         
         self.current_file_pairs = file_pairs
-        
+
+        # 可选产物：按设置打包压缩包（失败只记日志，不影响主流程）
+        zip_path = self.app.pack_output_zip_if_enabled(file_pairs, self.bundle_paths, output_dir)
+
         if success:
             self.logger.log(f'✅ {t("log.packer.pack_success_path", path=output_dir)}')
+            if zip_path:
+                self.logger.log(f"  > {t('log.zip.output', path=zip_path)}")
             self.logger.log(t("log.replace_original", button=t('action.replace_original')))
             self.master.after(0, lambda: self.replace_button.config(state=tk.NORMAL))
-            self.app.pack_output_zip_if_enabled(file_pairs, self.bundle_paths, output_dir)
             messagebox.showinfo(t("common.success"), message)
         else:
             messagebox.showerror(t("common.fail"), message)

@@ -264,6 +264,8 @@ class App(tb.Frame, ConfigMixin):
     ) -> Path | None:
         """按设置把本次产物打包为一个 zip（未启用或无产物时返回 None）
 
+        打包失败时只记一行日志并返回 None，不影响主流程。
+
         Args:
             file_pairs: 本次产物（取 pair.output 打包）
             source_paths: 源 bundle，用于从文件名取 core / category
@@ -272,17 +274,20 @@ class App(tb.Frame, ConfigMixin):
         if not self.zip_output_var.get() or not file_pairs:
             return None
 
-        zip_path = pack_output_zip(
-            [pair.output for pair in file_pairs],
-            output_dir,
-            source_paths,
-            template=self.zip_name_template_var.get() or DEFAULT_ZIP_NAME_TEMPLATE,
-            server=self.get_current_server_region(),
-            char_name_lookup=partial(self.char_map.lookup, field=self.character_name_field_var.get()),
-            log=self.logger.log,
-        )
-        self.logger.log(f"  > {t('log.zip.output', path=zip_path)}")
-        return zip_path
+        try:
+            zip_path = pack_output_zip(
+                [pair.output for pair in file_pairs],
+                output_dir,
+                source_paths,
+                template=self.zip_name_template_var.get() or DEFAULT_ZIP_NAME_TEMPLATE,
+                server=self.get_current_server_region(),
+                char_name_lookup=partial(self.char_map.lookup, field=self.character_name_field_var.get()),
+                log=self.logger.log,
+            )
+            return zip_path
+        except Exception as e:
+            self.logger.log(f"  ❌ {t('log.zip.output_failed', error=e)}")
+            return None
 
     def get_render_backend_name(self) -> RenderBackendName:
         """获取当前选择的渲染后端名称"""

@@ -588,6 +588,7 @@
 			"extracted": "{name}: 解包 {count} 个 bundle",
 			"packed": "已打包 {name}（{count} 个文件）",
 			"output": "压缩包输出：{path}",
+			"output_failed": "压缩包创建失败：{error}",
 			"mixed_sources": "输入共 {files} 个文件，其中 {archives} 个压缩包；预期为一个 mod 的一组文件，按现状继续处理",
 			"multiple_cores": "{name} 内含多个 core（{cores}），按现状继续处理",
 			"unsafe_member": "{name}: 跳过不安全的压缩包成员 {member}"

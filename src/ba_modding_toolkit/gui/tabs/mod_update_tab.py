@@ -253,18 +253,22 @@ class ModUpdateTab(TabFrame):
                 self.logger.status(t("status.done"))
                 return
 
+            # 可选产物：按设置打包压缩包（失败只记日志，不影响主流程）
+            zip_path = self.app.pack_output_zip_if_enabled(result.file_pairs, source_bundles, output_dir)
+
             # 输出处理总结
             self.logger.log(f'\n--- {t("log.summary.title")} ---')
             self.logger.log(f"✅ {t('log.summary.output_files', count=len(result.file_pairs))}")
             for pair in result.file_pairs:
                 self.logger.log(f"  - {pair.source.name}")
+            if zip_path:
+                self.logger.log(f"  > {t('log.zip.output', path=zip_path)}")
             self.logger.log(f'\n🎉 {t("log.mod_update.all_processes_complete", count=len(result.file_pairs))}')
 
             if result.file_pairs:
                 self.logger.log(t("log.replace_original", button=t("action.replace_original")))
                 self.master.after(0, lambda: self.replace_button.config(state=tk.NORMAL))
                 messagebox.showinfo(t("common.success"), result.message)
-                self.app.pack_output_zip_if_enabled(result.file_pairs, source_bundles, output_dir)
             else:
                 self.logger.log(t("log.generated_file_not_found"))
                 self.master.after(0, lambda: self.replace_button.config(state=tk.DISABLED))
