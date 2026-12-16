@@ -591,6 +591,7 @@
 			"output_failed": "压缩包创建失败：{error}",
 			"mixed_sources": "输入共 {files} 个文件，其中 {archives} 个压缩包；预期为一个 mod 的一组文件，按现状继续处理",
 			"multiple_cores": "{name} 内含多个 core（{cores}），按现状继续处理",
+			"invalid_archive": "{name}: 不是有效的 zip 文件或已损坏，已跳过",
 			"unsafe_member": "{name}: 跳过不安全的压缩包成员 {member}"
 		}
 	},
@@ -726,6 +727,7 @@
 			"multiple_files_rejected": "仅支持单个文件",
 			"contains": "包含 {count} 个文件: {types}",
 			"zip_no_bundles": "{name} 内没有 bundle 文件",
+			"zip_invalid": "{name} 不是有效的 zip 文件或已损坏",
 			"mixed_files": "共 {files} 个文件，其中 {archives} 个压缩包"
 		},
 		"preview": {

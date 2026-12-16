@@ -52,6 +52,17 @@ class TestZipInputCache:
         assert cache.expand([zip_path]) == []
         assert logs  # 至少记一行「没有 bundle」
 
+    def test_corrupt_zip_skipped_with_loose(self, tmp_path):
+        loose = tmp_path / BUNDLE_B
+        loose.write_bytes(b"x")
+        bad = tmp_path / "broken.zip"
+        bad.write_bytes(b"not a zip file")
+        logs: list[str] = []
+        cache = ZipInputCache(logs.append)
+
+        assert cache.expand([bad, loose]) == [loose]
+        assert any("broken.zip" in line for line in logs)
+
     def test_multiple_zips_do_not_overwrite(self, tmp_path):
         first = make_zip(tmp_path / "first.zip", {BUNDLE_A: b"first"})
         second = make_zip(tmp_path / "second.zip", {BUNDLE_A: b"second"})

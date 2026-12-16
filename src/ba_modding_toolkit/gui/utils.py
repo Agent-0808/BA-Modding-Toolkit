@@ -14,7 +14,7 @@ import ttkbootstrap as tb
 from ..utils import CREATE_NO_WINDOW, no_log
 from ..i18n import t
 from ..models import FilePair, FileType, AnimDiffMap, LogFunc
-from ..core.archive import ZIP_SUFFIX, extract_bundles
+from ..core.archive import ZIP_SUFFIX, extract_bundles, inspect_zip
 
 from tkinterdnd2.TkinterDnD import DnDWrapper, _require
 from ttkbootstrap.window import Window as tbWindow
@@ -85,9 +85,16 @@ class ZipInputCache:
                 continue
 
             # 每个压缩包独立子目录，避免多个压缩包内的同名 bundle 互相覆盖
+            summary = inspect_zip(path)
+            if not summary.valid:
+                self._log(t("log.zip.invalid_archive", name=path.name))
+                continue
+            if not summary.bundles:
+                self._log(t("message.zip.no_bundles", name=path.name))
+                continue
+
             bundles = extract_bundles(path, self._tempdir / path.stem, self._log)
             if not bundles:
-                self._log(t("message.zip.no_bundles", name=path.name))
                 continue
             self._log(t("log.zip.extracted", name=path.name, count=len(bundles)))
             for bundle in bundles:

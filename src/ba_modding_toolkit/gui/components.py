@@ -475,6 +475,9 @@ class DropZone(tb.Labelframe):
             return
 
         summary = inspect_zip(zip_paths[0])
+        if not summary.valid:
+            self.set_error(t("ui.drop_zone.zip_invalid", name=zip_paths[0].name))
+            return
         if not summary.bundles:
             self.set_error(t("ui.drop_zone.zip_no_bundles", name=zip_paths[0].name))
             return

@@ -44,6 +44,7 @@ class ModSummary:
         core:     首个可解析 bundle 的 core，无可解析 bundle 时为 None
         category: 首个可解析 bundle 的 category
         cores:    全部可解析 bundle 的 core 集合，多于一个即「包内多 core」
+        valid:    是否为可读取的 zip（损坏或非 zip 文件时为 False）
     """
 
     path: Path
@@ -52,10 +53,13 @@ class ModSummary:
     core: str | None
     category: str | None
     cores: set[str]
+    valid: bool = True
 
 
 def inspect_zip(zip_path: Path) -> ModSummary:
     """读取 zip 中央目录，返回内容摘要（不解包、不落盘）。
+
+    无法读取（损坏或不是 zip）时返回 valid=False 的空摘要，不抛异常。
 
     Args:
         zip_path: zip 文件路径
@@ -63,8 +67,11 @@ def inspect_zip(zip_path: Path) -> ModSummary:
     Returns:
         ModSummary: 内容摘要
     """
-    with zipfile.ZipFile(zip_path) as zf:
-        names = [n for n in zf.namelist() if not n.endswith("/")]
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            names = [n for n in zf.namelist() if not n.endswith("/")]
+    except zipfile.BadZipFile:
+        return ModSummary(zip_path, [], [], None, None, set(), valid=False)
 
     bundles = [n for n in names if _is_bundle_member(n)]
     bundle_set = set(bundles)
@@ -107,18 +114,22 @@ def extract_bundles(zip_path: Path, dest: Path, log: LogFunc = no_log) -> list[P
     dest.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
 
-    with zipfile.ZipFile(zip_path) as zf:
-        for name in zf.namelist():
-            if not _is_bundle_member(name):
-                continue
-            if not is_safe_relative_name(name):
-                log(t("log.zip.unsafe_member", name=zip_path.name, member=name))
-                continue
-            target = dest / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(name) as src, target.open("wb") as dst:
-                shutil.copyfileobj(src, dst)
-            paths.append(target)
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            for name in zf.namelist():
+                if not _is_bundle_member(name):
+                    continue
+                if not is_safe_relative_name(name):
+                    log(t("log.zip.unsafe_member", name=zip_path.name, member=name))
+                    continue
+                target = dest / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(name) as src, target.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                paths.append(target)
+    except zipfile.BadZipFile:
+        log(t("log.zip.invalid_archive", name=zip_path.name))
+        return []
 
     return paths
 
@@ -278,6 +289,9 @@ def expand_mod_inputs(paths: list[Path], dest_root: Path, log: LogFunc = no_log)
             continue
 
         summary = inspect_zip(path)
+        if not summary.valid:
+            log(t("log.zip.invalid_archive", name=path.name))
+            continue
         if not summary.bundles:
             log(t("message.zip.no_bundles", name=path.name))
             continue

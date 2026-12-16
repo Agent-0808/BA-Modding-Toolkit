@@ -76,6 +76,16 @@ class TestInspectZip:
 
         assert not (tmp_path / SPR_BUNDLE_A).exists()
 
+    def test_corrupt_zip_returns_invalid(self, tmp_path):
+        bad = tmp_path / "broken.zip"
+        bad.write_bytes(b"not a zip file")
+
+        summary = inspect_zip(bad)
+
+        assert summary.valid is False
+        assert summary.bundles == []
+        assert summary.core is None
+
 
 class TestExtractBundles:
     def test_extracts_bundles_only(self, tmp_path):
@@ -111,6 +121,14 @@ class TestExtractBundles:
         zip_path = make_zip(tmp_path / "mod.zip", {})
 
         assert extract_bundles(zip_path, tmp_path / "out") == []
+
+    def test_corrupt_zip_returns_empty(self, tmp_path):
+        bad = tmp_path / "broken.zip"
+        bad.write_bytes(b"not a zip file")
+        logs: list[str] = []
+
+        assert extract_bundles(bad, tmp_path / "out", logs.append) == []
+        assert logs
 
 
 class TestPackZip:
@@ -226,6 +244,18 @@ class TestExpandModInputs:
         zip_path = make_zip(tmp_path / "empty.zip", {"ba-mod.json": b"{}"})
 
         assert expand_mod_inputs([zip_path, loose], tmp_path / "root") == [loose]
+
+    def test_corrupt_zip_skipped_with_loose(self, tmp_path):
+        loose = tmp_path / SPR_BUNDLE_A
+        loose.write_bytes(b"x")
+        bad = tmp_path / "broken.zip"
+        bad.write_bytes(b"not a zip file")
+        logs: list[str] = []
+
+        expanded = expand_mod_inputs([bad, loose], tmp_path / "root", logs.append)
+
+        assert expanded == [loose]
+        assert any("broken.zip" in line for line in logs)
 
     def test_real_bundle_zip(self, update_case, tmp_path):
         """真实 mod bundle 打成 zip 后展开，应得到同名且内容一致的文件"""
