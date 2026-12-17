@@ -63,6 +63,7 @@ jobs:
           include-package-data: |
             ba_modding_toolkit
             UnityPy
+            fmod_toolkit
             archspec
           include-data-dir: |
             src/ba_modding_toolkit/assets=ba_modding_toolkit/assets
