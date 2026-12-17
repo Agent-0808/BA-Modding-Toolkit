@@ -1,4 +1,5 @@
 # cli/__main__.py - CLI 模块入口点
+# nuitka-project: --user-package-configuration-file={MAIN_DIRECTORY}/../../../nuitka-package.config.yml
 
 try:
     from . import main

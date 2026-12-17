@@ -69,7 +69,6 @@ jobs:
           include-package-data: |
             ba_modding_toolkit
             UnityPy
-            fmod_toolkit
             archspec
           # 包含资源目录
           include-data-dir: |

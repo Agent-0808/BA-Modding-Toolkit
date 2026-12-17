@@ -1,0 +1,7 @@
+- module-name: 'fmod_toolkit'
+  dlls:
+    - from_filenames:
+        relative_path: 'libfmod/Windows/x64'
+        prefixes:
+          - 'fmod'
+      when: 'win32 and arch_amd64'

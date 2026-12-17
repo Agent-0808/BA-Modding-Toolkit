@@ -1,4 +1,5 @@
 # __main__.py
+# nuitka-project: --user-package-configuration-file={MAIN_DIRECTORY}/../../nuitka-package.config.yml
 
 try:
     from . import gui
