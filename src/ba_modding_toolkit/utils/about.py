@@ -1,9 +1,62 @@
 # utils/about.py
 """程序自身信息：版本元数据与环境诊断报告"""
 
+import json
+import urllib.request
 from pathlib import Path
 
 from .paths import EXE_DIR
+
+GITHUB_REPO = "Agent-0808/BA-Modding-Toolkit"
+GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO}"
+GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+
+
+def fetch_latest_release(timeout: float = 10.0) -> dict:
+    """获取远端仓库最新 Release 信息（需联网）
+
+    Raises:
+        URLError / HTTPError / TimeoutError / ValueError: 网络异常或响应无效
+    """
+    request = urllib.request.Request(
+        GITHUB_LATEST_RELEASE_API,
+        headers={
+            "User-Agent": "BA-Modding-Toolkit",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = json.load(response)
+    if not isinstance(data, dict) or not data.get("tag_name"):
+        raise ValueError("Invalid latest release response")
+    return data
+
+
+def _parse_version(version: str) -> tuple[int, ...] | None:
+    """解析版本号主干为数字元组，忽略 v 前缀与 -dev/+build 等后缀"""
+    core = version.strip().lstrip("vV").split("-", 1)[0].split("+", 1)[0]
+    parts = core.split(".")
+    if not core or not all(part.isdigit() for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def is_newer_version(current: str, latest: str) -> bool:
+    """判断 latest 是否比 current 更新；current 无法解析时视为有更新
+
+    Raises:
+        ValueError: latest 不是可解析的版本号
+    """
+    latest_parts = _parse_version(latest)
+    if latest_parts is None:
+        raise ValueError(f"Invalid remote version: {latest}")
+    current_parts = _parse_version(current)
+    if current_parts is None:
+        return True
+    length = max(len(current_parts), len(latest_parts))
+    current_parts += (0,) * (length - len(current_parts))
+    latest_parts += (0,) * (length - len(latest_parts))
+    return latest_parts > current_parts
 
 
 def get_version_info() -> dict[str, str]:

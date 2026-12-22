@@ -22,6 +22,8 @@
 		"browse_folder": "浏览文件夹...",
 		"select": "选择",
 		"open": "打开",
+		"open_release": "打开发布页面",
+		"close": "关闭",
 		"download": "下载",
 		"add_files": "添加文件",
 		"add_folder": "添加文件夹",
@@ -33,6 +35,7 @@
 		"print": "打印",
 		"start": "开始",
 		"update": "更新",
+		"check_update": "检查更新",
 		"pack": "打包",
 		"extract": "提取",
 		"calculate_crc": "计算 CRC",
@@ -212,6 +215,11 @@
 			"save_failed": "配置保存失败。",
 			"load_failed": "配置加载失败。",
 			"language_changed": "语言设置已更改。\n请保存配置并重启程序以使更改生效。\n是否立即保存当前配置并关闭程序？"
+		},
+		"update": {
+			"available": "当前版本：{current}\n最新版本：{latest}\n发布日期：{published_at}",
+			"up_to_date": "当前已是最新版本：{current}",
+			"check_failed": "检查更新失败：{error}"
 		},
 		"packer": {
 			"missing_paths": "请确保已选择目标 Bundle 与待打包资源，并在全局设置中指定了输出目录。",
@@ -627,6 +635,7 @@
 			"group_app": "应用设置",
 			"group_paths": "路径设置",
 			"group_adb": "ADB 设置",
+			"update_title": "发现新版本",
 			"adb": {
 				"device": "设备选择",
 				"detecting": "正在检测...",

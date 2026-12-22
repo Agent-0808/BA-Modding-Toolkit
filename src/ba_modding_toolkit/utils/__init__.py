@@ -31,7 +31,13 @@ from .image import (
     texture_mse,
 )
 from .paths import BARegion, EXE_DIR, PACKAGE_DIR, get_BA_path
-from .about import get_environment_info, get_version_info
+from .about import (
+    GITHUB_REPO_URL,
+    fetch_latest_release,
+    get_environment_info,
+    get_version_info,
+    is_newer_version,
+)
 
 __all__ = [
     "CREATE_NO_WINDOW",
@@ -63,4 +69,7 @@ __all__ = [
     "get_BA_path",
     "get_environment_info",
     "get_version_info",
+    "GITHUB_REPO_URL",
+    "fetch_latest_release",
+    "is_newer_version",
 ]

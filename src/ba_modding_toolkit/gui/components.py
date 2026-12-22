@@ -1011,24 +1011,35 @@ class SettingRow:
     def create_button_row(
         parent: tk.Widget,
         label: str,
-        button_text: str,
-        command: Callable[[], None],
+        buttons: list[tuple[str, Callable[[], None], str]],
         tooltip: str | None = None,
-        bootstyle: str = "info",
         status_check: Callable[[], bool] | None = None
-    ) -> tb.Frame:
-        """创建按钮行"""
+    ) -> list[tb.Button]:
+        """创建按钮行
+
+        Args:
+            buttons: 按钮定义列表，每项为 (文本, 命令, bootstyle)，按列表顺序从左到右排列
+
+        Returns:
+            按传入顺序排列的按钮组件列表
+        """
         container = SettingRow.create_container(parent)
         refresh_indicator = SettingRow._add_label_area(container, label, tooltip, status_check)
 
-        button = UIComponents.create_button(container, button_text, command, bootstyle=bootstyle, style="compact")
-        button.pack(side=tk.RIGHT)
+        right_frame = tb.Frame(container)
+        right_frame.pack(side=tk.RIGHT)
+
+        created_buttons: list[tb.Button] = []
+        for text, command, bootstyle in buttons:
+            button = UIComponents.create_button(right_frame, text, command, bootstyle=bootstyle, style="compact")
+            button.pack(side=tk.LEFT, padx=(5, 0))
+            created_buttons.append(button)
 
         # 保存刷新函数，供外部调用
         if refresh_indicator:
             container._refresh_indicator = refresh_indicator
 
-        return container
+        return created_buttons
 
 
 class ModeSwitcher:

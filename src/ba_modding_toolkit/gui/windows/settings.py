@@ -6,6 +6,8 @@ import ttkbootstrap as tb
 import tkinter.messagebox as messagebox
 import threading
 import webbrowser
+from datetime import datetime
+from ttkbootstrap.dialogs import Messagebox
 from ttkbootstrap.widgets.scrolled import ScrolledFrame
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
@@ -14,7 +16,7 @@ if TYPE_CHECKING:
 
 from ...i18n import t
 from ...models import FileType
-from ...utils import get_environment_info
+from ...utils import GITHUB_REPO_URL, fetch_latest_release, get_environment_info, get_version_info, is_newer_version
 from ...naming import CharacterInternalIDMap
 from ..components import Theme, UIComponents, SettingRow
 from ..utils import select_file, open_directory
@@ -410,21 +412,80 @@ class SettingsDialog(tb.Toplevel):
             tooltip=t("option.output_dir_info")
         )
 
-        SettingRow.create_button_row(
+        _, self._check_update_button = SettingRow.create_button_row(
             section,
             label=t("ui.label.github"),
-            button_text=t("action.open"),
-            command=lambda: webbrowser.open("https://github.com/Agent-0808/BA-Modding-Toolkit"),
-            bootstyle="info"
+            buttons=[
+                (t("action.check_update"), self._check_update, "warning"),
+                (t("action.open"), lambda: webbrowser.open(GITHUB_REPO_URL), "info"),
+            ]
         )
 
         SettingRow.create_button_row(
             section,
             label=t("ui.label.environment"),
-            button_text=t("action.print"),
-            command=self.print_environment_info,
-            bootstyle="info"
+            buttons=[(t("action.print"), self.print_environment_info, "info")]
         )
+
+    def _check_update(self):
+        """检查远端最新 Release（异步执行）"""
+        self._check_update_button.config(state=tk.DISABLED)
+        thread = threading.Thread(target=self._check_update_bg, daemon=True)
+        thread.start()
+
+    def _check_update_bg(self):
+        """后台线程：获取远端最新 Release"""
+        try:
+            release = fetch_latest_release()
+            self.after(0, lambda: self._show_update_result(release))
+        except Exception as e:
+            self.after(0, lambda error=e: self._show_update_error(error))
+
+    def _show_update_result(self, release: dict):
+        """主线程：显示更新检查结果"""
+        if not self.winfo_exists():
+            return
+        self._check_update_button.config(state=tk.NORMAL)
+        current = get_version_info().get("version") or t("common.unknown")
+        latest = release.get("tag_name", "")
+        try:
+            has_update = is_newer_version(current, latest)
+        except ValueError as e:
+            self._show_update_error(e)
+            return
+        if not has_update:
+            messagebox.showinfo(
+                t("common.tip"),
+                t("message.update.up_to_date", current=current),
+                parent=self
+            )
+            return
+
+        published_at = release.get("published_at", "")
+        try:
+            published = datetime.fromisoformat(published_at.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            published = published_at or t("common.unknown")
+
+        open_label = t("action.open_release")
+        choice = Messagebox.show_info(
+            message=t("message.update.available", current=current, latest=latest, published_at=published),
+            title=t("ui.settings.update_title"),
+            parent=self,
+            buttons=[f"{open_label}:primary", f"{t('action.close')}:secondary"],
+            default=t("action.close"),
+            localize=False,
+        )
+        if choice == open_label:
+            webbrowser.open(release.get("html_url") or f"{GITHUB_REPO_URL}/releases/latest")
+
+    def _show_update_error(self, error: Exception):
+        """主线程：显示更新检查失败"""
+        if not self.winfo_exists():
+            return
+        self._check_update_button.config(state=tk.NORMAL)
+        self.app.logger.log(t("message.update.check_failed", error=error))
+        messagebox.showerror(t("common.error"), t("message.update.check_failed", error=error), parent=self)
 
     def _init_performance_settings(self):
         """初始化性能设置"""
