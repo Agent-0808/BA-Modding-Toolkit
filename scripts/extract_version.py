@@ -63,6 +63,10 @@ def main():
         f.write(f'__tag__ = "{git_info["tag"]}"\n')
         f.write(f'__build_time__ = "{build_time}"\n')
 
+    # 判断是否为预发布版（版本号带 alpha/beta/rc/dev/a/b/c 等后缀）
+    is_prerelease = bool(re.search(r'(alpha|beta|rc|dev|a|b|c)', version, re.I))
+    print(f"Is prerelease: {is_prerelease}")
+
     # Nuitka 的 file-version 必须是纯数字格式 (如 1.2.3.4)
     # 提取开头的数字段（支持最多四段，遇到非数字/点就停）
     match = re.match(r'[vV]?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?', version)
@@ -77,7 +81,7 @@ def main():
             file_version = f"{major}.{minor}.{patch}.{fourth}"
         else:
             # 没有第四段，判断是否为预发布版
-            if re.search(r'(alpha|beta|rc|dev|a|b|c)', version, re.I):
+            if is_prerelease:
                 file_version = f"{major}.{minor}.{patch}.8888"
             else:
                 file_version = f"{major}.{minor}.{patch}.0"
@@ -90,10 +94,12 @@ def main():
         with open(os.environ['GITHUB_OUTPUT'], 'a') as fh:
             print(f"version={version}", file=fh)
             print(f"file_version={file_version}", file=fh)
+            print(f"is_prerelease={str(is_prerelease).lower()}", file=fh)
     else:
         # 本地运行时输出到 stdout
         print(f"::set-output name=version::{version}")
         print(f"::set-output name=file_version::{file_version}")
+        print(f"::set-output name=is_prerelease::{str(is_prerelease).lower()}")
 
 
 if __name__ == "__main__":
